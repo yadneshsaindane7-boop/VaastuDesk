@@ -29,10 +29,11 @@ export function useFirestoreAlerts(limitCount = 10) {
           const newAlert: LiveAlert = {
             id: row.id ?? String(Date.now()),
             lead_id: row.id ?? "",
-            name: row.name ?? null,
+            name: row.name ?? undefined,
             phone: row.phone ?? "",
-            category: row.category ?? null,
+            category: row.category ?? undefined,
             raw_message: row.raw_message ?? "",
+            status: row.status ?? "NEW",
             created_at: row.created_at ?? new Date().toISOString(),
             read: false,
           };
