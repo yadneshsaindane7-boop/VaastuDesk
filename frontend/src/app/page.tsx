@@ -10,11 +10,11 @@ import type { PropertyCategory } from "@/lib/types";
 export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<"ALL" | PropertyCategory>("ALL");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [openLeadId, setOpenLeadId] = useState<string | null>(null);
   const { alerts, unreadCount, markAllRead } = useFirestoreAlerts();
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50">
-      {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-20 bg-black/50 md:hidden"
@@ -22,7 +22,6 @@ export default function DashboardPage() {
         />
       )}
 
-      {/* Sidebar */}
       <Sidebar
         activeTab={activeTab}
         onTabChange={(tab) => {
@@ -34,11 +33,8 @@ export default function DashboardPage() {
         onClose={() => setSidebarOpen(false)}
       />
 
-      {/* Main content */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
-        {/* Top bar */}
         <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-gray-200 bg-white px-4 shadow-sm">
-          {/* Hamburger — mobile only */}
           <button
             className="md:hidden -ml-1 p-2 rounded-md text-gray-500 hover:bg-gray-100"
             onClick={() => setSidebarOpen(true)}
@@ -50,7 +46,6 @@ export default function DashboardPage() {
           </button>
 
           <div className="flex items-center gap-2">
-            {/* Logo visible on mobile only since sidebar displays it on desktop */}
             <img src="/logo.svg" alt="VaastuDesk" className="md:hidden h-7" />
           </div>
 
@@ -69,12 +64,23 @@ export default function DashboardPage() {
           </div>
         </header>
 
-        {/* Live alert banner */}
-        {alerts.length > 0 && <LiveAlertBanner alerts={alerts} />}
+        {alerts.length > 0 && (
+          <LiveAlertBanner
+            alerts={alerts}
+            onSelectLead={(leadId) => {
+              setActiveTab("ALL");
+              setOpenLeadId(leadId);
+            }}
+          />
+        )}
 
-        {/* Leads panel */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
-          <LeadsPanel activeTab={activeTab} refreshTrigger={alerts.length} />
+          <LeadsPanel
+            activeTab={activeTab}
+            refreshTrigger={alerts.length}
+            externalLeadId={openLeadId}
+            onExternalLeadHandled={() => setOpenLeadId(null)}
+          />
         </main>
       </div>
     </div>

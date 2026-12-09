@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { fetchLeads } from "@/lib/api";
+import { fetchLeads, fetchLead } from "@/lib/api";
 import type { Lead, LeadStatus, PropertyCategory } from "@/lib/types";
 import {
   STATUS_LABELS,
@@ -16,6 +16,8 @@ import { formatDistanceToNow } from "date-fns";
 interface LeadsPanelProps {
   activeTab: "ALL" | PropertyCategory;
   refreshTrigger?: number;
+  externalLeadId?: string | null;
+  onExternalLeadHandled?: () => void;
 }
 
 const STATUS_FILTERS: Array<{ value: string; label: string }> = [
@@ -28,7 +30,12 @@ const STATUS_FILTERS: Array<{ value: string; label: string }> = [
   { value: "COLD", label: "Cold" },
 ];
 
-export function LeadsPanel({ activeTab, refreshTrigger = 0 }: LeadsPanelProps) {
+export function LeadsPanel({
+  activeTab,
+  refreshTrigger = 0,
+  externalLeadId,
+  onExternalLeadHandled,
+}: LeadsPanelProps) {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -62,6 +69,25 @@ export function LeadsPanel({ activeTab, refreshTrigger = 0 }: LeadsPanelProps) {
   useEffect(() => {
     void loadLeads();
   }, [loadLeads]);
+
+  useEffect(() => {
+    if (!externalLeadId) return;
+    setStatusFilter("");
+    const existing = leads.find((l) => l.id === externalLeadId);
+    if (existing) {
+      setSelectedLead(existing);
+      setDrawerOpen(true);
+      onExternalLeadHandled?.();
+      return;
+    }
+    fetchLead(externalLeadId)
+      .then((lead) => {
+        setSelectedLead(lead);
+        setDrawerOpen(true);
+      })
+      .catch((err) => console.error("Failed to open alert lead:", err))
+      .finally(() => onExternalLeadHandled?.());
+  }, [externalLeadId, leads, onExternalLeadHandled]);
 
   const handleLeadClick = (lead: Lead) => {
     setSelectedLead(lead);
