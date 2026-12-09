@@ -1,0 +1,39 @@
+# Git ignore for VaastuDesk monorepo
+
+# ── Python ───────────────────────────────────────────────────
+backend/.venv/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/**/*.pyc
+backend/**/*.pyo
+backend/.env
+backend/*.egg-info/
+backend/dist/
+backend/.pytest_cache/
+
+# ── Node / Next.js ────────────────────────────────────────────
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env.local
+frontend/.env*.local
+
+# ── Secrets ──────────────────────────────────────────────────
+*.env
+*.pem
+firebase-service-account*.json
+*-service-account.json
+
+# ── OS ───────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE ──────────────────────────────────────────────────────
+.vscode/settings.json
+.idea/
+*.swp
+
+# Local tunnel binaries
+ngrok.exe
+ngrok.zip
