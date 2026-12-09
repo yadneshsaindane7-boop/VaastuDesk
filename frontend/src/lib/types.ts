@@ -1,5 +1,3 @@
-// Shared types (mirrors backend Pydantic models)
-
 export type PropertyCategory = "1BHK" | "2BHK" | "3BHK" | "Commercial" | "Plot" | "Rent";
 export type LeadStatus = "NEW" | "CONTACTED" | "SITE_VISIT" | "NEGOTIATION" | "CLOSED" | "COLD";
 export type IntentType = "BUY" | "SELL" | "RENT" | "INVEST" | "INQUIRY" | "UNKNOWN";
@@ -111,7 +109,7 @@ export const CATEGORY_EMOJI: Record<PropertyCategory, string> = {
   "1BHK":       "🏠",
   "2BHK":       "🏡",
   "3BHK":       "🏘️",
-  "Commercial":  "🏢",
+  "Commercial": "🏢",
   "Plot":       "🌱",
   "Rent":       "🔑",
 };
@@ -128,4 +126,11 @@ export function formatBudget(min?: number, max?: number): string {
   return "Not specified";
 }
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+function normalizeApiBase(raw?: string): string {
+  const value = (raw ?? "http://localhost:8000").trim();
+  const mdMatch = value.match(/\((https?:\/\/[^)]+)\)/);
+  const cleanUrl = mdMatch ? mdMatch[1] : value;
+  return cleanUrl.replace(/\/+$/, "");
+}
+
+export const API_BASE = normalizeApiBase(process.env.NEXT_PUBLIC_API_URL);
