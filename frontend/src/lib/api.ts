@@ -206,3 +206,24 @@ export async function createProperty(data: CreatePropertyPayload): Promise<Prope
     0
   );
 }
+export interface PublicInquiryPayload {
+  name: string;
+  phone: string;
+  intent_type?: "BUY" | "RENT" | "INVEST";
+  category?: PropertyCategory;
+  preferred_locality?: string;
+  budget_lakhs?: number;
+  urgency?: "HIGH" | "MEDIUM" | "LOW";
+  message: string;
+}
+
+export async function submitPublicInquiry(data: PublicInquiryPayload): Promise<Lead> {
+  return apiFetch<Lead>(
+    "/api/leads/public",
+    {
+      method: "POST",
+      body: JSON.stringify(data),
+    },
+    0
+  );
+}
