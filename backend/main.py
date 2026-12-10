@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.api.routes import webhook, leads, properties
+from app.api.routes import webhook, leads, properties, auth
 
 app = FastAPI(
     title="VaastuDesk CRM API",
@@ -25,9 +25,10 @@ app.add_middleware(
 )
 
 # ── Routers ─────────────────────────────────────────────────
-app.include_router(webhook.router, prefix="/webhook", tags=["WhatsApp Webhook"])
-app.include_router(leads.router,   prefix="/api",     tags=["Leads"])
-app.include_router(properties.router, prefix="/api",  tags=["Properties"])
+app.include_router(webhook.router,    prefix="/webhook", tags=["WhatsApp Webhook"])
+app.include_router(leads.router,      prefix="/api",     tags=["Leads"])
+app.include_router(properties.router, prefix="/api",     tags=["Properties"])
+app.include_router(auth.router,       prefix="/api",     tags=["Broker Auth & Profile"])
 
 
 @app.get("/", tags=["Health"])

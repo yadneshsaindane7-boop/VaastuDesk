@@ -5,11 +5,26 @@ import { Sidebar, type WorkspaceSection } from "@/components/Sidebar";
 import { LeadsPanel } from "@/components/LeadsPanel";
 import { PropertiesPanel } from "@/components/PropertiesPanel";
 import { LiveAlertBanner } from "@/components/LiveAlertBanner";
+import { AuthScreen } from "@/components/AuthScreen";
+import { BrokerProfileDrawer } from "@/components/BrokerProfileDrawer";
 import { useFirestoreAlerts } from "@/hooks/useFirestoreAlerts";
-import { checkApiHealth } from "@/lib/api";
+import {
+  checkApiHealth,
+  fetchCurrentBroker,
+  type BrokerProfile,
+  type AuthResponse,
+} from "@/lib/api";
 import type { PropertyCategory } from "@/lib/types";
 
+const TOKEN_KEY = "vaastudesk_broker_token";
+const PROFILE_KEY = "vaastudesk_broker_profile";
+
 export default function DashboardPage() {
+  const [token, setToken] = useState<string | null>(null);
+  const [broker, setBroker] = useState<BrokerProfile | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+
   const [section, setSection] = useState<WorkspaceSection>("LEADS");
   const [activeTab, setActiveTab] = useState<"ALL" | PropertyCategory>("ALL");
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -18,8 +33,72 @@ export default function DashboardPage() {
   const { alerts, unreadCount, markAllRead } = useFirestoreAlerts();
 
   useEffect(() => {
-    void checkApiHealth().then(setApiOnline);
+    const savedToken = localStorage.getItem(TOKEN_KEY);
+    const savedProfileRaw = localStorage.getItem(PROFILE_KEY);
+
+    if (savedToken && savedProfileRaw) {
+      try {
+        const parsed = JSON.parse(savedProfileRaw) as BrokerProfile;
+        setToken(savedToken);
+        setBroker(parsed);
+        setAuthReady(true);
+
+        void fetchCurrentBroker(savedToken)
+          .then((fresh) => {
+            setBroker(fresh);
+            localStorage.setItem(PROFILE_KEY, JSON.stringify(fresh));
+          })
+          .catch(() => {
+            // Keep cached session if backend is waking up from cold start
+          });
+        return;
+      } catch {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(PROFILE_KEY);
+      }
+    }
+    setAuthReady(true);
   }, []);
+
+  useEffect(() => {
+    void checkApiHealth().then(setApiOnline);
+  }, [broker]);
+
+  function handleAuthenticated(auth: AuthResponse) {
+    localStorage.setItem(TOKEN_KEY, auth.token);
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(auth.broker));
+    setToken(auth.token);
+    setBroker(auth.broker);
+    setApiOnline(true);
+  }
+
+  function handleLogout() {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(PROFILE_KEY);
+    setToken(null);
+    setBroker(null);
+    setProfileOpen(false);
+  }
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+        Loading VaastuDesk Workspace...
+      </div>
+    );
+  }
+
+  if (!token || !broker) {
+    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+  }
+
+  const initials =
+    broker.name
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join("") || "VD";
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">
@@ -62,7 +141,9 @@ export default function DashboardPage() {
           <div className="flex items-center gap-2.5">
             <span className="text-sm font-bold text-slate-900 md:hidden">VaastuDesk</span>
             <span className="hidden md:inline-flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-              {section === "LEADS" ? "Pune Lead Command Center" : "Pune Property Inventory"}
+              {section === "LEADS"
+                ? `${broker.city || "Pune"} Lead Command Center`
+                : `${broker.city || "Pune"} Property Inventory`}
             </span>
           </div>
 
@@ -75,15 +156,25 @@ export default function DashboardPage() {
                 Mark all read ({unreadCount})
               </button>
             )}
-            <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
+
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              className="group flex items-center gap-2.5 pl-2.5 py-1.5 pr-1.5 rounded-2xl border-l border-slate-200 hover:bg-slate-100 transition-colors text-left"
+              title="View & Edit Principal Broker Profile"
+            >
               <div className="text-right hidden sm:block">
-                <p className="text-xs font-bold text-slate-900 leading-none">Principal Broker</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">Pune Workspace</p>
+                <p className="text-xs font-bold text-slate-900 leading-none group-hover:text-emerald-700 transition-colors">
+                  {broker.name}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Principal Broker • {broker.city || "Pune"}
+                </p>
               </div>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 text-xs font-bold">
-                VD
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 text-xs font-bold group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                {initials}
               </div>
-            </div>
+            </button>
           </div>
         </header>
 
@@ -111,6 +202,15 @@ export default function DashboardPage() {
           )}
         </main>
       </div>
+
+      <BrokerProfileDrawer
+        open={profileOpen}
+        broker={broker}
+        token={token}
+        onClose={() => setProfileOpen(false)}
+        onUpdated={handleAuthenticated}
+        onLogout={handleLogout}
+      />
     </div>
   );
 }

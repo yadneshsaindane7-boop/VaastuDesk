@@ -1,6 +1,22 @@
 import type { Lead, LeadsListResponse, Property, MessageRecord, PropertyCategory } from "./types";
 import { API_BASE } from "./types";
 
+export interface BrokerProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  agency_name: string;
+  city: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  broker: BrokerProfile;
+}
+
 async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -29,8 +45,15 @@ async function apiFetch<T>(path: string, options?: RequestInit, retries = 2): Pr
       clearTimeout(timeoutId);
 
       if (!res.ok) {
-        const text = await res.text();
-        throw new Error(`API error ${res.status}: ${text}`);
+        let detail = `API error ${res.status}`;
+        try {
+          const jsonErr = await res.json();
+          if (jsonErr?.detail) detail = String(jsonErr.detail);
+        } catch {
+          const text = await res.text();
+          if (text) detail = text;
+        }
+        throw new Error(detail);
       }
       return (await res.json()) as T;
     } catch (err) {
@@ -48,11 +71,69 @@ async function apiFetch<T>(path: string, options?: RequestInit, retries = 2): Pr
 
 export async function checkApiHealth(): Promise<boolean> {
   try {
-    const res = await apiFetch<{ status: string }>("/health", undefined, 1);
-    return res.status === "healthy";
+    const res = await apiFetch<{ status: string }>("/", undefined, 2);
+    return res.status === "ok" || res.status === "healthy";
   } catch {
     return false;
   }
+}
+
+export async function registerBroker(payload: {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  agency_name?: string;
+  city?: string;
+}): Promise<AuthResponse> {
+  return apiFetch<AuthResponse>(
+    "/api/auth/register",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    0
+  );
+}
+
+export async function loginBroker(payload: {
+  identifier: string;
+  password: string;
+}): Promise<AuthResponse> {
+  return apiFetch<AuthResponse>(
+    "/api/auth/login",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    0
+  );
+}
+
+export async function fetchCurrentBroker(token: string): Promise<BrokerProfile> {
+  const res = await apiFetch<{ broker: BrokerProfile }>(
+    "/api/auth/me",
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+    1
+  );
+  return res.broker;
+}
+
+export async function updateCurrentBroker(
+  token: string,
+  payload: Partial<Pick<BrokerProfile, "name" | "email" | "phone" | "agency_name" | "city">>
+): Promise<AuthResponse> {
+  return apiFetch<AuthResponse>(
+    "/api/auth/me",
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    },
+    0
+  );
 }
 
 export async function fetchLeads(params: {
@@ -75,10 +156,14 @@ export async function fetchLead(id: string): Promise<Lead> {
 }
 
 export async function updateLead(id: string, data: Partial<Lead>): Promise<Lead> {
-  return apiFetch<Lead>(`/api/leads/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(data),
-  }, 0);
+  return apiFetch<Lead>(
+    `/api/leads/${id}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    },
+    0
+  );
 }
 
 export async function fetchLeadMessages(id: string): Promise<MessageRecord[]> {
@@ -112,8 +197,12 @@ export interface CreatePropertyPayload {
 }
 
 export async function createProperty(data: CreatePropertyPayload): Promise<Property> {
-  return apiFetch<Property>("/api/properties", {
-    method: "POST",
-    body: JSON.stringify(data),
-  }, 0);
+  return apiFetch<Property>(
+    "/api/properties",
+    {
+      method: "POST",
+      body: JSON.stringify(data),
+    },
+    0
+  );
 }
