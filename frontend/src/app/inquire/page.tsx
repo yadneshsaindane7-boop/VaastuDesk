@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { fetchProperties, submitPublicInquiry } from "@/lib/api";
+import {
+  fetchProperties,
+  fetchPublicBrokerContact,
+  submitPublicInquiry,
+  type PublicBrokerContact,
+  type PublicInquiryResponse,
+} from "@/lib/api";
 import type { Property, PropertyCategory } from "@/lib/types";
 
 const POPULAR_LOCALITIES = [
@@ -29,21 +35,28 @@ export default function PublicClientPortalPage() {
   const [intentType, setIntentType] = useState<"BUY" | "RENT" | "INVEST">("BUY");
   const [category, setCategory] = useState<PropertyCategory>("3BHK");
   const [locality, setLocality] = useState("Baner");
-  const [budgetLakhs, setBudgetLakhs] = useState("125");
+  const [budgetValue, setBudgetValue] = useState("125");
   const [urgency, setUrgency] = useState<"HIGH" | "MEDIUM" | "LOW">("HIGH");
   const [message, setMessage] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
-  const [submittedLeadName, setSubmittedLeadName] = useState<string | null>(null);
+  const [submissionResult, setSubmissionResult] = useState<PublicInquiryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [featuredProps, setFeaturedProps] = useState<Property[]>([]);
+  const [brokerContact, setBrokerContact] = useState<PublicBrokerContact>({
+    name: "Principal Broker",
+    phone: "",
+    agency_name: "VaastuDesk Pune Realty",
+    city: "Pune",
+  });
 
   useEffect(() => {
+    void fetchPublicBrokerContact()
+      .then(setBrokerContact)
+      .catch(() => {});
     void fetchProperties()
       .then((list) => setFeaturedProps(list.slice(0, 6)))
-      .catch(() => {
-        // Optional showcase section
-      });
+      .catch(() => {});
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -51,20 +64,33 @@ export default function PublicClientPortalPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const parsedBudget = Number(budgetLakhs);
-      await submitPublicInquiry({
+      const numericBudget = Number(budgetValue);
+      // For RENT, user enters monthly rent in thousands (e.g. 35 -> 0.35 lakhs); for BUY/INVEST, in lakhs
+      const budgetLakhs =
+        Number.isFinite(numericBudget) && numericBudget > 0
+          ? intentType === "RENT"
+            ? numericBudget / 100
+            : numericBudget
+          : undefined;
+
+      const defaultMsg =
+        intentType === "RENT"
+          ? `Looking to rent/lease a ${category} in ${locality} around ₹${budgetValue}k/month.`
+          : intentType === "INVEST"
+          ? `Looking to invest in a ${category} in ${locality} with capital around ₹${budgetValue} Lakhs.`
+          : `Looking to buy a ${category} in ${locality} around ₹${budgetValue} Lakhs.`;
+
+      const res = await submitPublicInquiry({
         name,
         phone,
         intent_type: intentType,
         category,
         preferred_locality: locality,
-        budget_lakhs: Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : undefined,
+        budget_lakhs: budgetLakhs,
         urgency,
-        message:
-          message.trim() ||
-          `Looking to ${intentType.toLowerCase()} a ${category} property in ${locality} around ₹${budgetLakhs} Lakhs.`,
+        message: message.trim() || defaultMsg,
       });
-      setSubmittedLeadName(name.trim());
+      setSubmissionResult(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit your inquiry. Please try again.");
     } finally {
@@ -73,15 +99,21 @@ export default function PublicClientPortalPage() {
   }
 
   function handleReset() {
-    setSubmittedLeadName(null);
+    setSubmissionResult(null);
     setName("");
     setPhone("");
     setMessage("");
   }
 
+  const brokerWaDigits = brokerContact.phone.replace(/\D/g, "");
+  const clientWaHref = brokerWaDigits
+    ? `https://wa.me/${brokerWaDigits}?text=${encodeURIComponent(
+        `Hi ${brokerContact.name}, I just submitted my ${category} (${intentType}) inquiry for ${locality} on ${brokerContact.agency_name}. My name is ${name}.`
+      )}`
+    : null;
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Top Public Brand Header */}
       <header className="bg-slate-950 text-white border-b border-slate-800">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -91,9 +123,9 @@ export default function PublicClientPortalPage() {
               </svg>
             </div>
             <div>
-              <span className="font-bold text-base tracking-tight">VaastuDesk Realty</span>
+              <span className="font-bold text-base tracking-tight">{brokerContact.agency_name}</span>
               <span className="hidden sm:inline-block ml-2.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-                Pune &amp; PCMC Advisory
+                {brokerContact.city} Advisory
               </span>
             </div>
           </div>
@@ -109,30 +141,31 @@ export default function PublicClientPortalPage() {
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Value Proposition & Featured Listings */}
+          {/* Left Column */}
           <div className="lg:col-span-5 space-y-6">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-                Direct Principal Broker Desk
+                Direct Desk • {brokerContact.name}
               </span>
               <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight">
-                Find Your Next Home or Commercial Space in Pune
+                Find Your Next Home, Commercial Space, or Investment in {brokerContact.city}
               </h1>
               <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
-                Share your requirement below. Our advisory desk matches verified RERA inventory in Baner, Balewadi, Wakad, Kharadi &amp; Kothrud and connects with you directly on WhatsApp.
+                Submit your requirement below for an instant response from our Principal Broker desk and verified RERA property matches on WhatsApp.
               </p>
             </div>
 
             {featuredProps.length > 0 && (
               <div className="space-y-3">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Available Pune Listings ({featuredProps.length})
+                  Available Listings ({featuredProps.length})
                 </h2>
                 <div className="space-y-2.5">
                   {featuredProps.map((prop) => (
                     <div
                       key={prop.id}
                       onClick={() => {
+                        setSubmissionResult(null);
                         setCategory(prop.category);
                         setLocality(prop.locality);
                         setMessage(`Interested in "${prop.title}" in ${prop.locality}. Please share floor plan and site visit timings.`);
@@ -161,27 +194,59 @@ export default function PublicClientPortalPage() {
             )}
           </div>
 
-          {/* Right Column: Client Inquiry Form */}
+          {/* Right Column */}
           <div className="lg:col-span-7">
             <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-              {submittedLeadName ? (
-                <div className="py-8 text-center space-y-4">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
-                    <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
+              {submissionResult ? (
+                <div className="py-4 space-y-5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
+                      <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-bold text-slate-900">
+                        Inquiry Sent to {brokerContact.name}
+                      </h2>
+                      <p className="text-xs text-emerald-700 font-medium">
+                        {submissionResult.whatsapp_sent
+                          ? "✓ Automated WhatsApp confirmation sent to your mobile"
+                          : "✓ Instant response generated & logged to your WhatsApp thread"}
+                      </p>
+                    </div>
                   </div>
-                  <h2 className="text-xl font-bold text-slate-900">
-                    Requirement Received, {submittedLeadName}!
-                  </h2>
-                  <p className="text-sm text-slate-600 max-w-md mx-auto">
-                    Your inquiry has been routed directly to the Principal Broker&apos;s live command center. You will receive matching property options on WhatsApp shortly.
-                  </p>
-                  <div className="pt-2">
+
+                  {/* Direct Automated Response Card */}
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                        Direct Response from {brokerContact.agency_name}
+                      </span>
+                      <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                        Just Now
+                      </span>
+                    </div>
+                    <p className="text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                      {submissionResult.auto_reply}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-3 pt-1">
+                    {clientWaHref && (
+                      <a
+                        href={clientWaHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-xs font-bold text-white hover:bg-emerald-700 transition-colors"
+                      >
+                        Continue Chat on WhatsApp ↗
+                      </a>
+                    )}
                     <button
                       type="button"
                       onClick={handleReset}
-                      className="rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors"
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                     >
                       Submit Another Requirement
                     </button>
@@ -192,11 +257,10 @@ export default function PublicClientPortalPage() {
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">Submit Your Property Requirement</h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Takes 30 seconds — goes straight to the broker&apos;s live desk.
+                      Receive an instant response and matched listings directly from our broker desk.
                     </p>
                   </div>
 
-                  {/* Buy / Rent / Invest Toggle */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">I am looking to</label>
                     <div className="grid grid-cols-3 gap-2">
@@ -204,7 +268,10 @@ export default function PublicClientPortalPage() {
                         <button
                           key={item}
                           type="button"
-                          onClick={() => setIntentType(item)}
+                          onClick={() => {
+                            setIntentType(item);
+                            setBudgetValue(item === "RENT" ? "35" : "125");
+                          }}
                           className={`rounded-xl py-2 text-xs font-bold border transition-colors ${
                             intentType === item
                               ? "border-emerald-600 bg-emerald-600 text-white"
@@ -277,15 +344,19 @@ export default function PublicClientPortalPage() {
 
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        {intentType === "RENT" ? "Monthly Budget (₹ Lakhs)" : "Max Budget (₹ Lakhs)"}
+                        {intentType === "RENT"
+                          ? "Monthly Rent (₹ Thousands)"
+                          : intentType === "INVEST"
+                          ? "Investment Capital (₹ Lakhs)"
+                          : "Max Budget (₹ Lakhs)"}
                       </label>
                       <input
                         type="number"
                         min="1"
                         step="any"
-                        value={budgetLakhs}
-                        onChange={(e) => setBudgetLakhs(e.target.value)}
-                        placeholder="e.g. 125"
+                        value={budgetValue}
+                        onChange={(e) => setBudgetValue(e.target.value)}
+                        placeholder={intentType === "RENT" ? "e.g. 35" : "e.g. 125"}
                         className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
@@ -319,13 +390,19 @@ export default function PublicClientPortalPage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Specific Requirements (Facing, Parking, Possession, etc.)
+                      Specific Requirements (Facing, ROI, Parking, Possession, etc.)
                     </label>
                     <textarea
                       rows={3}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
-                      placeholder="e.g. Need east-facing 3BHK near Balewadi High Street with covered parking, ready to move..."
+                      placeholder={
+                        intentType === "INVEST"
+                          ? "e.g. Looking for high rental yield commercial shop or NA plot near Hinjewadi / Ring Road..."
+                          : intentType === "RENT"
+                          ? "e.g. Need semi-furnished 2BHK with covered parking near Balewadi High Street..."
+                          : "e.g. Need east-facing 3BHK near Balewadi High Street with covered parking, ready to move..."
+                      }
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
                     />
                   </div>

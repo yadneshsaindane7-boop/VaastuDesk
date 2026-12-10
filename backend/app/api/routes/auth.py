@@ -224,3 +224,22 @@ async def update_current_broker(
     broker = _sanitize_broker(res.data[0])
     new_token = _create_token(broker["id"], broker["email"])
     return {"token": new_token, "broker": broker}
+
+@router.get("/auth/public-broker")
+async def get_public_broker_contact() -> dict:
+    sb = supabase_service.get_supabase()
+    res = sb.table("brokers").select("name, phone, agency_name, city").order("created_at", desc=False).limit(1).execute()
+    if not res.data:
+        return {
+            "name": "Principal Broker",
+            "phone": "",
+            "agency_name": "VaastuDesk Pune Realty",
+            "city": "Pune",
+        }
+    row = res.data[0]
+    return {
+        "name": row.get("name") or "Principal Broker",
+        "phone": row.get("phone") or "",
+        "agency_name": row.get("agency_name") or "VaastuDesk Pune Realty",
+        "city": row.get("city") or "Pune",
+    }

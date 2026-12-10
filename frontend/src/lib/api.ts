@@ -206,6 +206,18 @@ export async function createProperty(data: CreatePropertyPayload): Promise<Prope
     0
   );
 }
+
+export interface PublicBrokerContact {
+  name: string;
+  phone: string;
+  agency_name: string;
+  city: string;
+}
+
+export async function fetchPublicBrokerContact(): Promise<PublicBrokerContact> {
+  return apiFetch<PublicBrokerContact>("/api/auth/public-broker", undefined, 1);
+}
+
 export interface PublicInquiryPayload {
   name: string;
   phone: string;
@@ -217,8 +229,14 @@ export interface PublicInquiryPayload {
   message: string;
 }
 
-export async function submitPublicInquiry(data: PublicInquiryPayload): Promise<Lead> {
-  return apiFetch<Lead>(
+export interface PublicInquiryResponse {
+  lead: Lead;
+  auto_reply: string;
+  whatsapp_sent: boolean;
+}
+
+export async function submitPublicInquiry(data: PublicInquiryPayload): Promise<PublicInquiryResponse> {
+  return apiFetch<PublicInquiryResponse>(
     "/api/leads/public",
     {
       method: "POST",
