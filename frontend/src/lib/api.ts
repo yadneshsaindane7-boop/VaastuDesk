@@ -245,3 +245,28 @@ export async function submitPublicInquiry(data: PublicInquiryPayload): Promise<P
     0
   );
 }
+
+export async function downloadLeadsExcel(params?: {
+  category?: string;
+  status?: string;
+}): Promise<void> {
+  const qs = new URLSearchParams();
+  if (params?.category && params.category !== "ALL") qs.set("category", params.category);
+  if (params?.status) qs.set("status", params.status);
+  const queryStr = qs.toString() ? `?${qs.toString()}` : "";
+
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, ""); const res = await fetch(`${baseUrl}/api/leads/export/excel${queryStr}`);
+  if (!res.ok) {
+    throw new Error(`Excel export failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.download = `VaastuDesk_Client_Leads_${dateStamp}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}

@@ -8,7 +8,12 @@ import re
 from datetime import datetime, timezone
 from typing import Optional
 
+from io import BytesIO
 from fastapi import APIRouter, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 from pydantic import BaseModel, Field
 
 from app.models.schemas import LeadCreate, LeadOut, LeadUpdate, LeadsListResponse, LiveAlert
@@ -192,6 +197,246 @@ async def create_public_lead(body: PublicInquiryRequest) -> PublicInquiryRespons
         whatsapp_sent=whatsapp_sent,
     )
 
+
+
+def _fmt_inr(val: Optional[int]) -> str:
+    if not val:
+        return ""
+    if val >= 10_000_000:
+        return f"₹{val / 10_000_000:.2f} Cr"
+    if val >= 100_000:
+        return f"₹{val / 100_000:.2f} L"
+    return f"₹{val:,}"
+
+
+@router.get("/leads/export/excel")
+async def export_leads_excel(
+    category: Optional[str] = Query(default=None, description="Optional category filter"),
+    lead_status: Optional[str] = Query(default=None, alias="status", description="Optional status filter"),
+) -> StreamingResponse:
+    sb = supabase_service.get_supabase()
+    query = sb.table("leads").select("*").order("created_at", desc=True)
+    if category and category != "ALL":
+        query = query.eq("category", category)
+    if lead_status and lead_status != "ACTIVE_DEALS":
+        query = query.eq("status", lead_status)
+
+    res = query.execute()
+    rows = res.data or []
+    if lead_status == "ACTIVE_DEALS":
+        rows = [r for r in rows if r.get("status") in {"SITE_VISIT", "NEGOTIATION", "CLOSED"}]
+
+    props_res = sb.table("properties").select("*").order("created_at", desc=True).execute()
+    props = props_res.data or []
+
+    wb = Workbook()
+
+    # Styling palette
+    header_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    sub_header_fill = PatternFill(start_color="065F46", end_color="065F46", fill_type="solid")
+    zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    body_font = Font(name="Calibri", size=10, color="0F172A")
+    bold_font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+    thin_side = Side(border_style="thin", color="CBD5E1")
+    cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+    stage_fills = {
+        "NEW": PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid"),
+        "CONTACTED": PatternFill(start_color="E0E7FF", end_color="E0E7FF", fill_type="solid"),
+        "SITE_VISIT": PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid"),
+        "NEGOTIATION": PatternFill(start_color="FFEDD5", end_color="FFEDD5", fill_type="solid"),
+        "CLOSED": PatternFill(start_color="D1FAE5", end_color="D1FAE5", fill_type="solid"),
+        "COLD": PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid"),
+    }
+    urgency_fills = {
+        "HIGH": PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid"),
+        "MEDIUM": PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid"),
+        "LOW": PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid"),
+    }
+
+    # ── Sheet 1: Client Inquiries & Choices ─────────────────────────
+    ws = wb.active
+    ws.title = "Client Inquiries & Choices"
+    ws.views.sheetView[0].showGridLines = True
+
+    headers = [
+        "Sr No",
+        "Client Name",
+        "Phone / WhatsApp",
+        "Pipeline Stage",
+        "Urgency",
+        "Intent",
+        "Property Choice",
+        "Preferred Locality",
+        "Max Budget (INR)",
+        "Budget Formatted",
+        "Lead Source",
+        "Client Requirement / Message",
+        "Broker Notes",
+        "Inquiry Date (UTC)",
+    ]
+    ws.append(headers)
+    ws.row_dimensions[1].height = 26
+    for col_idx in range(1, len(headers) + 1):
+        c = ws.cell(row=1, column=col_idx)
+        c.fill = header_fill
+        c.font = header_font
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = cell_border
+
+    for idx, item in enumerate(rows, start=1):
+        budget_max = item.get("budget_inr_max")
+        st = (item.get("status") or "NEW").upper()
+        urg = (item.get("urgency") or "MEDIUM").upper()
+        created_raw = str(item.get("created_at") or "")[:19].replace("T", " ")
+
+        row_vals = [
+            idx,
+            item.get("name") or "Unknown Buyer",
+            item.get("phone") or "",
+            st,
+            urg,
+            (item.get("intent_type") or "BUY").upper(),
+            item.get("category") or "Unspecified",
+            item.get("preferred_locality") or "Any Pune Locality",
+            int(budget_max) if budget_max else "",
+            _fmt_inr(budget_max),
+            item.get("source") or "WHATSAPP",
+            item.get("raw_message") or "",
+            item.get("notes") or "",
+            created_raw,
+        ]
+        ws.append(row_vals)
+        r_num = idx + 1
+        ws.row_dimensions[r_num].height = 24
+
+        for c_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=r_num, column=c_idx)
+            cell.font = body_font
+            cell.border = cell_border
+            cell.alignment = Alignment(
+                horizontal="center" if c_idx in {1, 4, 5, 6, 7, 10, 11, 14} else "right" if c_idx == 9 else "left",
+                vertical="center",
+                wrap_text=c_idx in {12, 13},
+            )
+            if idx % 2 == 0:
+                cell.fill = zebra_fill
+
+        if st in stage_fills:
+            ws.cell(row=r_num, column=4).fill = stage_fills[st]
+            ws.cell(row=r_num, column=4).font = bold_font
+        if urg in urgency_fills:
+            ws.cell(row=r_num, column=5).fill = urgency_fills[urg]
+            ws.cell(row=r_num, column=5).font = bold_font
+        if budget_max:
+            ws.cell(row=r_num, column=9).number_format = "#,##0"
+
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{max(len(rows) + 1, 2)}"
+
+    col_widths = [7, 22, 17, 15, 11, 10, 16, 20, 16, 15, 14, 44, 30, 20]
+    for i, w in enumerate(col_widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+
+    # ── Sheet 2: Pipeline Summary ───────────────────────────────────
+    ws_sum = wb.create_sheet(title="Pipeline Summary")
+    ws_sum["A1"] = "VaastuDesk Pipeline Summary Report"
+    ws_sum["A1"].font = Font(name="Calibri", size=14, bold=True, color="0F172A")
+
+    ws_sum["A3"] = "Pipeline Stage"
+    ws_sum["B3"] = "Lead Count"
+    for c_i in (1, 2):
+        cell = ws_sum.cell(row=3, column=c_i)
+        cell.fill = sub_header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = cell_border
+
+    stages_order = ["NEW", "CONTACTED", "SITE_VISIT", "NEGOTIATION", "CLOSED", "COLD"]
+    for offset, st_name in enumerate(stages_order, start=4):
+        cnt = sum(1 for r in rows if (r.get("status") or "NEW").upper() == st_name)
+        c1 = ws_sum.cell(row=offset, column=1, value=st_name)
+        c2 = ws_sum.cell(row=offset, column=2, value=cnt)
+        c1.font = bold_font
+        c2.font = body_font
+        c1.border = cell_border
+        c2.border = cell_border
+        c2.alignment = Alignment(horizontal="center")
+
+    tot_row = 4 + len(stages_order)
+    ws_sum.cell(row=tot_row, column=1, value="Total Inquiries").font = bold_font
+    ws_sum.cell(row=tot_row, column=1).border = cell_border
+    tot_cell = ws_sum.cell(row=tot_row, column=2, value=f"=SUM(B4:B{tot_row - 1})")
+    tot_cell.font = bold_font
+    tot_cell.border = cell_border
+    tot_cell.alignment = Alignment(horizontal="center")
+
+    ws_sum["D3"] = "Property Segment"
+    ws_sum["E3"] = "Inquiries"
+    for c_i in (4, 5):
+        cell = ws_sum.cell(row=3, column=c_i)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = cell_border
+
+    cats_order = ["1BHK", "2BHK", "3BHK", "COMMERCIAL", "LAND"]
+    for offset, cat_name in enumerate(cats_order, start=4):
+        cnt = sum(1 for r in rows if (r.get("category") or "").upper() == cat_name)
+        c1 = ws_sum.cell(row=offset, column=4, value=cat_name)
+        c2 = ws_sum.cell(row=offset, column=5, value=cnt)
+        c1.font = bold_font
+        c2.font = body_font
+        c1.border = cell_border
+        c2.border = cell_border
+        c2.alignment = Alignment(horizontal="center")
+
+    ws_sum.column_dimensions["A"].width = 22
+    ws_sum.column_dimensions["B"].width = 14
+    ws_sum.column_dimensions["C"].width = 4
+    ws_sum.column_dimensions["D"].width = 22
+    ws_sum.column_dimensions["E"].width = 14
+
+    # ── Sheet 3: Property Inventory ─────────────────────────────────
+    ws_prop = wb.create_sheet(title="Property Inventory")
+    prop_headers = ["Property Title", "Category", "Locality", "Sale Price (INR)", "Monthly Rent (INR)", "Status"]
+    ws_prop.append(prop_headers)
+    for col_idx in range(1, len(prop_headers) + 1):
+        c = ws_prop.cell(row=1, column=col_idx)
+        c.fill = header_fill
+        c.font = header_font
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = cell_border
+
+    for idx, p in enumerate(props, start=2):
+        ws_prop.append([
+            p.get("title") or "",
+            p.get("category") or "",
+            p.get("locality") or "",
+            p.get("price_inr") or "",
+            p.get("rent_inr_month") or "",
+            p.get("status") or "AVAILABLE",
+        ])
+        for col_idx in range(1, len(prop_headers) + 1):
+            cell = ws_prop.cell(row=idx, column=col_idx)
+            cell.font = body_font
+            cell.border = cell_border
+
+    for i, w in enumerate([34, 14, 18, 18, 18, 14], start=1):
+        ws_prop.column_dimensions[get_column_letter(i)].width = w
+
+    stream = BytesIO()
+    wb.save(stream)
+    stream.seek(0)
+
+    date_stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    filename = f"VaastuDesk_Client_Leads_{date_stamp}.xlsx"
+    return StreamingResponse(
+        stream,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 @router.get("/leads", response_model=LeadsListResponse)
 async def list_leads(
