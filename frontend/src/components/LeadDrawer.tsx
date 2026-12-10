@@ -3,9 +3,7 @@
 import { useState, useEffect } from "react";
 import { updateLead, fetchLeadMessages } from "@/lib/api";
 import type { Lead, MessageRecord, LeadStatus } from "@/lib/types";
-import {
-  STATUS_LABELS, STATUS_COLORS, URGENCY_COLORS, CATEGORY_EMOJI, formatBudget,
-} from "@/lib/types";
+import { STATUS_LABELS, STATUS_COLORS, formatBudget } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 
@@ -24,6 +22,9 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [notes, setNotes] = useState(lead.broker_notes ?? "");
   const [status, setStatus] = useState<LeadStatus>(lead.status as LeadStatus);
+  const [siteVisitDate, setSiteVisitDate] = useState(
+    lead.site_visit_date ? lead.site_visit_date.slice(0, 16) : ""
+  );
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -31,6 +32,7 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
     if (open) {
       setNotes(lead.broker_notes ?? "");
       setStatus(lead.status as LeadStatus);
+      setSiteVisitDate(lead.site_visit_date ? lead.site_visit_date.slice(0, 16) : "");
       fetchLeadMessages(lead.id).then(setMessages).catch(console.error);
     }
   }, [open, lead]);
@@ -41,6 +43,7 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
       const updated = await updateLead(lead.id, {
         status,
         broker_notes: notes,
+        site_visit_date: siteVisitDate ? new Date(siteVisitDate).toISOString() : undefined,
       });
       onUpdate(updated);
     } catch (err) {
@@ -50,15 +53,19 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
     }
   };
 
-  const matchingPropertyText = () => {
+  const cleanPhone = lead.phone.replace(/\D/g, "");
+  const pitchMessage = () => {
+    const clientName = lead.name ? ` ${lead.name}` : "";
     const cat = lead.category ?? "property";
-    const loc = lead.preferred_locality ?? "your area";
+    const loc = lead.preferred_locality ?? "your preferred locality";
     const budget = formatBudget(lead.budget_inr_min, lead.budget_inr_max);
-    return `Hi! 👋 I have some great ${cat} options in *${loc}* within your budget (${budget}). Let me share the details with you! 🏠`;
+    return `Hi${clientName}, thank you for reaching out regarding a ${cat} in ${loc} (${budget}). I have shortlisted verified options matching your requirement. When would be a good time for a quick call or site visit?`;
   };
 
-  const handleCopyMatchingInfo = async () => {
-    await navigator.clipboard.writeText(matchingPropertyText());
+  const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(pitchMessage())}`;
+
+  const handleCopyPitch = async () => {
+    await navigator.clipboard.writeText(pitchMessage());
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -67,129 +74,112 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
 
   return (
     <>
-      {/* Backdrop */}
       <div
-        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm"
+        className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs transition-opacity"
         onClick={onClose}
       />
 
-      {/* Drawer panel */}
-      <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col bg-white shadow-2xl">
+      <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col bg-white shadow-2xl border-l border-slate-200">
         {/* Header */}
-        <div className="flex items-center gap-3 border-b border-gray-100 px-5 py-4">
-          <div className="h-10 w-10 rounded-full bg-brand-100 flex items-center justify-center text-brand-700 font-bold text-sm flex-shrink-0">
+        <div className="flex items-start gap-3.5 border-b border-slate-200 bg-slate-50/70 px-6 py-4">
+          <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 font-bold text-base">
             {lead.name ? lead.name[0]?.toUpperCase() : lead.phone.slice(-2)}
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="font-semibold text-gray-900 truncate">
-              {lead.name ?? lead.phone}
-            </h2>
-            <p className="text-xs text-gray-500">
-              {lead.phone} • {lead.source} •{" "}
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900 truncate">
+                {lead.name ?? lead.phone}
+              </h2>
+              {lead.urgency === "HIGH" && (
+                <span className="inline-flex items-center rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/20">
+                  High Priority
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              +{cleanPhone} &bull; {lead.source} &bull; Received{" "}
               {format(new Date(lead.created_at), "dd MMM yyyy, h:mm a")}
             </p>
           </div>
           <button
             onClick={onClose}
-            className="ml-auto rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-            aria-label="Close"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+            aria-label="Close drawer"
           >
-            ✕
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
           </button>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
-          {/* Intent badges */}
-          <div className="flex flex-wrap gap-2">
-            {lead.category && (
-              <span className="text-sm bg-brand-50 text-brand-700 px-3 py-1 rounded-full font-medium">
-                {CATEGORY_EMOJI[lead.category as keyof typeof CATEGORY_EMOJI]} {lead.category}
-              </span>
-            )}
-            <span className={cn(
-              "text-sm px-3 py-1 rounded-full font-medium",
-              STATUS_COLORS[status]
-            )}>
-              {STATUS_LABELS[status]}
-            </span>
-            <span className={cn("text-sm font-medium", URGENCY_COLORS[lead.urgency as keyof typeof URGENCY_COLORS])}>
-              {lead.urgency !== "UNKNOWN" ? `⚡ ${lead.urgency} Urgency` : ""}
-            </span>
-          </div>
+        {/* Direct Broker Outreach Strip */}
+        <div className="grid grid-cols-3 gap-2.5 border-b border-slate-200 bg-white px-6 py-3">
+          <a
+            href={`tel:+${cleanPhone}`}
+            className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
+          >
+            <svg className="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+            </svg>
+            Call Client
+          </a>
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+          >
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+            </svg>
+            WhatsApp Reply
+          </a>
+          <button
+            onClick={handleCopyPitch}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            <svg className="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            {copied ? "Copied!" : "Copy Pitch"}
+          </button>
+        </div>
 
-          {/* Key details */}
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          {/* Structured Requirement Matrix */}
           <div className="grid grid-cols-2 gap-3">
-            <InfoCard label="Budget" value={formatBudget(lead.budget_inr_min, lead.budget_inr_max)} icon="💰" />
-            <InfoCard label="Locality" value={lead.preferred_locality ?? "Not specified"} icon="📍" />
-            <InfoCard label="Intent" value={lead.intent_type} icon="🎯" />
-            <InfoCard label="Urgency" value={lead.urgency} icon="⏱️" />
+            <InfoCard label="Property Segment" value={lead.category ?? "General"} />
+            <InfoCard label="Budget Range" value={formatBudget(lead.budget_inr_min, lead.budget_inr_max)} />
+            <InfoCard label="Preferred Locality" value={lead.preferred_locality || "Not specified"} />
+            <InfoCard label="Buyer Intent" value={lead.intent_type} />
           </div>
 
-          {/* Raw message */}
+          {/* Original Inquiry */}
           <div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Original Message</p>
-            <div className="rounded-xl bg-gray-50 border border-gray-100 p-3 text-sm text-gray-700 leading-relaxed">
-              {lead.raw_message}
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+              Client Inquiry Message
+            </p>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm text-slate-800 leading-relaxed">
+              &ldquo;{lead.raw_message}&rdquo;
             </div>
           </div>
 
-          {/* Message history */}
-          {messages.length > 0 && (
-            <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-                Message History ({messages.length})
-              </p>
-              <div className="space-y-2 max-h-48 overflow-y-auto">
-                {messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={cn(
-                      "rounded-xl px-3 py-2 text-sm max-w-[85%]",
-                      msg.direction === "INBOUND"
-                        ? "bg-gray-100 text-gray-800 self-start"
-                        : "bg-brand-600 text-white ml-auto"
-                    )}
-                  >
-                    <p>{msg.message_text}</p>
-                    <p className="text-[10px] mt-1 opacity-70">
-                      {format(new Date(msg.sent_at), "h:mm a")}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Quick action */}
+          {/* Pipeline Stage Selector */}
           <div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Quick Action</p>
-            <button
-              onClick={handleCopyMatchingInfo}
-              className={cn(
-                "w-full rounded-xl border-2 px-4 py-3 text-sm font-medium transition-all",
-                copied
-                  ? "border-green-500 bg-green-50 text-green-700"
-                  : "border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100"
-              )}
-            >
-              {copied ? "✅ Copied to clipboard!" : "📋 Copy Matching Property Reply"}
-            </button>
-          </div>
-
-          {/* Status switcher */}
-          <div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Lead Status</p>
-            <div className="flex flex-wrap gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+              Deal Pipeline Stage
+            </p>
+            <div className="grid grid-cols-3 gap-2">
               {ALL_STATUSES.map((s) => (
                 <button
                   key={s}
                   onClick={() => setStatus(s)}
                   className={cn(
-                    "rounded-lg px-3 py-1.5 text-xs font-medium transition-all",
+                    "rounded-xl px-3 py-2 text-xs font-semibold border transition-all text-center",
                     status === s
-                      ? STATUS_COLORS[s] + " ring-2 ring-offset-1 ring-current"
-                      : "bg-gray-50 text-gray-600 hover:bg-gray-100"
+                      ? STATUS_COLORS[s] + " border-current shadow-xs"
+                      : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
                   )}
                 >
                   {STATUS_LABELS[s]}
@@ -198,33 +188,75 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
             </div>
           </div>
 
-          {/* Broker notes */}
+          {/* Site Visit Scheduler */}
           <div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Broker Notes</p>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+              Schedule Site Visit
+            </label>
+            <input
+              type="datetime-local"
+              value={siteVisitDate}
+              onChange={(e) => setSiteVisitDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          {/* Broker Notes */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+              Broker Follow-Up Notes
+            </label>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              rows={4}
-              placeholder="Add your notes about this lead…"
-              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-400 resize-none"
+              rows={3}
+              placeholder="Record property preferences, call feedback, or site visit notes..."
+              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
             />
           </div>
+
+          {/* Conversation Log */}
+          {messages.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                WhatsApp Conversation Log ({messages.length})
+              </p>
+              <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 max-h-52 overflow-y-auto">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={cn(
+                      "rounded-xl px-3.5 py-2.5 text-xs leading-relaxed max-w-[85%]",
+                      msg.direction === "INBOUND"
+                        ? "bg-white border border-slate-200 text-slate-800"
+                        : "bg-slate-900 text-white ml-auto"
+                    )}
+                  >
+                    <p>{msg.message_text}</p>
+                    <p className="mt-1 text-[10px] opacity-60">
+                      {format(new Date(msg.sent_at), "dd MMM, h:mm a")}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Footer actions */}
-        <div className="border-t border-gray-100 px-5 py-4 flex gap-3">
+        {/* Footer */}
+        <div className="border-t border-slate-200 bg-slate-50 px-6 py-4 flex items-center gap-3">
           <button
             onClick={onClose}
-            className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50"
+            className="flex-1 rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Cancel
           </button>
           <button
             onClick={handleSave}
             disabled={saving}
-            className="flex-1 rounded-xl bg-brand-600 py-2.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+            className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 shadow-xs"
           >
-            {saving ? "Saving…" : "Save Changes"}
+            {saving ? "Saving..." : "Save Lead Updates"}
           </button>
         </div>
       </aside>
@@ -232,11 +264,11 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
   );
 }
 
-function InfoCard({ label, value, icon }: { label: string; value: string; icon: string }) {
+function InfoCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-gray-50 border border-gray-100 px-3 py-2.5">
-      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{icon} {label}</p>
-      <p className="mt-0.5 text-sm font-medium text-gray-800 truncate">{value}</p>
+    <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5">
+      <p className="text-[11px] font-medium text-slate-500">{label}</p>
+      <p className="mt-0.5 text-sm font-semibold text-slate-900 truncate">{value}</p>
     </div>
   );
 }

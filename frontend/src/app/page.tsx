@@ -14,10 +14,10 @@ export default function DashboardPage() {
   const { alerts, unreadCount, markAllRead } = useFirestoreAlerts();
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-slate-50">
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-20 bg-black/50 md:hidden"
+          className="fixed inset-0 z-20 bg-slate-950/60 backdrop-blur-xs md:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -34,32 +34,41 @@ export default function DashboardPage() {
       />
 
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-gray-200 bg-white px-4 shadow-sm">
+        <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b border-slate-200 bg-white px-4 md:px-6">
           <button
-            className="md:hidden -ml-1 p-2 rounded-md text-gray-500 hover:bg-gray-100"
+            className="md:hidden -ml-1 rounded-xl p-2 text-slate-600 hover:bg-slate-100"
             onClick={() => setSidebarOpen(true)}
-            aria-label="Open sidebar"
+            aria-label="Open navigation"
           >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
 
-          <div className="flex items-center gap-2">
-            <img src="/logo.svg" alt="VaastuDesk" className="md:hidden h-7" />
+          <div className="flex items-center gap-2.5">
+            <span className="text-sm font-bold text-slate-900 md:hidden">VaastuDesk</span>
+            <span className="hidden md:inline-flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+              Lead Command Center
+            </span>
           </div>
 
           <div className="ml-auto flex items-center gap-3">
             {unreadCount > 0 && (
               <button
                 onClick={markAllRead}
-                className="text-xs text-brand-600 hover:text-brand-800 font-medium"
+                className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
               >
                 Mark all read ({unreadCount})
               </button>
             )}
-            <div className="h-8 w-8 rounded-full bg-brand-600 flex items-center justify-center text-white text-sm font-bold">
-              B
+            <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
+              <div className="text-right hidden sm:block">
+                <p className="text-xs font-bold text-slate-900 leading-none">Principal Broker</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Active Workspace</p>
+              </div>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 text-xs font-bold">
+                VD
+              </div>
             </div>
           </div>
         </header>
