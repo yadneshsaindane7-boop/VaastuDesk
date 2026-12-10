@@ -13,7 +13,7 @@ import secrets
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
@@ -226,18 +226,34 @@ async def update_current_broker(
     return {"token": new_token, "broker": broker}
 
 @router.get("/auth/public-broker")
-async def get_public_broker_contact() -> dict:
+async def get_public_broker_contact(
+    broker_id: Optional[str] = Query(default=None, alias="broker"),
+) -> dict:
     sb = supabase_service.get_supabase()
-    res = sb.table("brokers").select("name, phone, agency_name, city").order("created_at", desc=False).limit(1).execute()
-    if not res.data:
+    row = None
+    if broker_id:
+        try:
+            specific = sb.table("brokers").select("id, name, phone, agency_name, city").eq("id", broker_id.strip()).limit(1).execute()
+            if specific.data:
+                row = specific.data[0]
+        except Exception:
+            row = None
+
+    if row is None:
+        res = sb.table("brokers").select("id, name, phone, agency_name, city").order("created_at", desc=False).limit(1).execute()
+        if res.data:
+            row = res.data[0]
+
+    if not row:
         return {
+            "id": None,
             "name": "Principal Broker",
             "phone": "",
             "agency_name": "VaastuDesk Pune Realty",
             "city": "Pune",
         }
-    row = res.data[0]
     return {
+        "id": row.get("id"),
         "name": row.get("name") or "Principal Broker",
         "phone": row.get("phone") or "",
         "agency_name": row.get("agency_name") or "VaastuDesk Pune Realty",

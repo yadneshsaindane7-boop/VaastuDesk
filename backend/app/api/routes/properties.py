@@ -29,11 +29,13 @@ async def create_property(prop: PropertyCreate) -> PropertyOut:
 async def list_properties(
     category: Optional[str] = Query(default=None),
     locality: Optional[str] = Query(default=None),
+    broker_id: Optional[str] = Query(default=None),
     is_available: bool = Query(default=True),
 ) -> list[PropertyOut]:
     items = await supabase_service.get_properties(
         category=category,
         locality=locality,
+        broker_id=broker_id,
         is_available=is_available,
     )
     return [PropertyOut.model_validate(i) for i in items]

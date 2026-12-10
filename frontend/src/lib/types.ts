@@ -50,6 +50,7 @@ export interface Property {
   description?: string;
   broker_remarks?: string;
   is_available: boolean;
+  broker_id?: string | null;
   images: string[];
   created_at: string;
   updated_at: string;

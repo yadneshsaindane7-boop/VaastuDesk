@@ -31,6 +31,7 @@ class PublicInquiryRequest(BaseModel):
     preferred_locality: Optional[str] = Field(default=None, max_length=120)
     budget_lakhs: Optional[float] = Field(default=None, ge=0)
     urgency: Optional[str] = Field(default=None, max_length=20)
+    broker_id: Optional[str] = Field(default=None, max_length=64)
     message: str = Field(..., min_length=3, max_length=1000)
 
 
@@ -132,6 +133,27 @@ async def create_public_lead(body: PublicInquiryRequest) -> PublicInquiryRespons
         else intent.budget_inr_max
     )
 
+    # Resolve target broker (explicit link ?broker=<id> or fallback to Principal Broker)
+    sb = supabase_service.get_supabase()
+    target_broker_id: Optional[str] = None
+    agency_name = "VaastuDesk Realty"
+    try:
+        b_row = None
+        if body.broker_id:
+            spec = sb.table("brokers").select("id, agency_name").eq("id", body.broker_id.strip()).limit(1).execute()
+            if spec.data:
+                b_row = spec.data[0]
+        if b_row is None:
+            fb = sb.table("brokers").select("id, agency_name").order("created_at", desc=False).limit(1).execute()
+            if fb.data:
+                b_row = fb.data[0]
+        if b_row:
+            target_broker_id = b_row.get("id")
+            if b_row.get("agency_name"):
+                agency_name = b_row["agency_name"]
+    except Exception:
+        pass
+
     lead_data = LeadCreate(
         phone=phone_clean,
         name=name_clean,
@@ -144,20 +166,11 @@ async def create_public_lead(body: PublicInquiryRequest) -> PublicInquiryRespons
         urgency=chosen_urgency,
         parsed_json=intent.model_dump(),
         source="WEB_PORTAL",
+        broker_id=target_broker_id,
     )
 
     saved_lead = await supabase_service.create_lead(lead_data)
     lead_id = saved_lead.get("id", "")
-
-    # Fetch Principal Broker agency name for personalized reply
-    sb = supabase_service.get_supabase()
-    agency_name = "VaastuDesk Realty"
-    try:
-        b_res = sb.table("brokers").select("agency_name").order("created_at", desc=False).limit(1).execute()
-        if b_res.data and b_res.data[0].get("agency_name"):
-            agency_name = b_res.data[0]["agency_name"]
-    except Exception:
-        pass
 
     auto_reply = _build_portal_auto_reply(
         name=name_clean,
@@ -213,9 +226,12 @@ def _fmt_inr(val: Optional[int]) -> str:
 async def export_leads_excel(
     category: Optional[str] = Query(default=None, description="Optional category filter"),
     lead_status: Optional[str] = Query(default=None, alias="status", description="Optional status filter"),
+    broker_id: Optional[str] = Query(default=None, description="Optional broker filter"),
 ) -> StreamingResponse:
     sb = supabase_service.get_supabase()
     query = sb.table("leads").select("*").order("created_at", desc=True)
+    if broker_id:
+        query = query.eq("broker_id", broker_id)
     if category and category != "ALL":
         query = query.eq("category", category)
     if lead_status and lead_status != "ACTIVE_DEALS":
@@ -226,7 +242,10 @@ async def export_leads_excel(
     if lead_status == "ACTIVE_DEALS":
         rows = [r for r in rows if r.get("status") in {"SITE_VISIT", "NEGOTIATION", "CLOSED"}]
 
-    props_res = sb.table("properties").select("*").order("created_at", desc=True).execute()
+    props_q = sb.table("properties").select("*").order("created_at", desc=True)
+    if broker_id:
+        props_q = props_q.eq("broker_id", broker_id)
+    props_res = props_q.execute()
     props = props_res.data or []
 
     wb = Workbook()
@@ -442,12 +461,14 @@ async def export_leads_excel(
 async def list_leads(
     category: Optional[str] = Query(default=None, description="Filter by property category"),
     lead_status: Optional[str] = Query(default=None, alias="status", description="Filter by lead status"),
+    broker_id: Optional[str] = Query(default=None, description="Filter by broker ID"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
 ) -> LeadsListResponse:
     items, total = await supabase_service.get_leads(
         category=category,
         status=lead_status,
+        broker_id=broker_id,
         page=page,
         page_size=page_size,
     )

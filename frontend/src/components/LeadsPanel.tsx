@@ -10,6 +10,7 @@ import { formatDistanceToNow } from "date-fns";
 
 interface LeadsPanelProps {
   activeTab: "ALL" | PropertyCategory;
+  brokerId: string;
   refreshTrigger?: number;
   externalLeadId?: string | null;
   onExternalLeadHandled?: () => void;
@@ -38,6 +39,7 @@ const NEXT_STAGE: Partial<Record<LeadStatus, LeadStatus>> = {
 
 export function LeadsPanel({
   activeTab,
+  brokerId,
   refreshTrigger = 0,
   externalLeadId,
   onExternalLeadHandled,
@@ -60,6 +62,7 @@ export function LeadsPanel({
     try {
       const res = await fetchLeads({
         category: activeTab === "ALL" ? undefined : activeTab,
+        broker_id: brokerId,
         page: 1,
         page_size: 100,
       });
@@ -71,7 +74,7 @@ export function LeadsPanel({
     } finally {
       setLoading(false);
     }
-  }, [activeTab, refreshTrigger]);
+  }, [activeTab, brokerId, refreshTrigger]);
 
   useEffect(() => {
     void loadLeads();
@@ -254,6 +257,7 @@ export function LeadsPanel({
                 await downloadLeadsExcel({
                   category: activeTab === "ALL" ? undefined : activeTab,
                   status: statusFilter || undefined,
+                  broker_id: brokerId,
                 });
               } catch (err) {
                 console.error("Export failed:", err);

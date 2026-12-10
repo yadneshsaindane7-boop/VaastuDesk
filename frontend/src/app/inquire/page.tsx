@@ -43,6 +43,7 @@ export default function PublicClientPortalPage() {
   const [submissionResult, setSubmissionResult] = useState<PublicInquiryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [featuredProps, setFeaturedProps] = useState<Property[]>([]);
+  const [selectedPropertyBrokerId, setSelectedPropertyBrokerId] = useState<string | null>(null);
   const [brokerContact, setBrokerContact] = useState<PublicBrokerContact>({
     name: "Principal Broker",
     phone: "",
@@ -51,10 +52,14 @@ export default function PublicClientPortalPage() {
   });
 
   useEffect(() => {
-    void fetchPublicBrokerContact()
-      .then(setBrokerContact)
-      .catch(() => {});
-    void fetchProperties()
+    const params = new URLSearchParams(window.location.search);
+    const brokerParam = params.get("broker");
+    void fetchPublicBrokerContact(brokerParam)
+      .then((contact) => {
+        setBrokerContact(contact);
+        const resolvedId = brokerParam || contact.id || undefined;
+        return fetchProperties(resolvedId ? { broker_id: resolvedId } : undefined);
+      })
       .then((list) => setFeaturedProps(list.slice(0, 6)))
       .catch(() => {});
   }, []);
@@ -89,6 +94,7 @@ export default function PublicClientPortalPage() {
         budget_lakhs: budgetLakhs,
         urgency,
         message: message.trim() || defaultMsg,
+        broker_id: selectedPropertyBrokerId || brokerContact.id || undefined,
       });
       setSubmissionResult(res);
     } catch (err) {
@@ -168,6 +174,7 @@ export default function PublicClientPortalPage() {
                         setSubmissionResult(null);
                         setCategory(prop.category);
                         setLocality(prop.locality);
+                        if (prop.broker_id) setSelectedPropertyBrokerId(prop.broker_id);
                         setMessage(`Interested in "${prop.title}" in ${prop.locality}. Please share floor plan and site visit timings.`);
                       }}
                       className="cursor-pointer rounded-2xl border border-slate-200 bg-white p-3.5 hover:border-emerald-400 hover:shadow-xs transition-all"

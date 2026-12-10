@@ -7,9 +7,10 @@ import { ALL_CATEGORIES, formatBudget } from "@/lib/types";
 
 interface PropertiesPanelProps {
   activeTab: "ALL" | PropertyCategory;
+  brokerId: string;
 }
 
-export function PropertiesPanel({ activeTab }: PropertiesPanelProps) {
+export function PropertiesPanel({ activeTab, brokerId }: PropertiesPanelProps) {
   const [properties, setProperties] = useState<Property[]>([]);
   const [localityFilter, setLocalityFilter] = useState("");
   const [loading, setLoading] = useState(true);
@@ -32,6 +33,7 @@ export function PropertiesPanel({ activeTab }: PropertiesPanelProps) {
       const list = await fetchProperties({
         category: activeTab === "ALL" ? undefined : activeTab,
         locality: localityFilter.trim() || undefined,
+        broker_id: brokerId,
       });
       setProperties(list);
     } catch (err) {
@@ -39,7 +41,7 @@ export function PropertiesPanel({ activeTab }: PropertiesPanelProps) {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, localityFilter]);
+  }, [activeTab, localityFilter, brokerId]);
 
   useEffect(() => {
     void loadProperties();
@@ -60,6 +62,7 @@ export function PropertiesPanel({ activeTab }: PropertiesPanelProps) {
         parking,
         furnished,
         description: description.trim() || undefined,
+        broker_id: brokerId,
       });
       setProperties((prev) => [created, ...prev]);
       setShowAddModal(false);

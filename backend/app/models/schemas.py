@@ -53,6 +53,7 @@ class LeadCreate(BaseModel):
     source: str = "WHATSAPP"
     dedup_key: Optional[str] = None
     firebase_alert_id: Optional[str] = None
+    broker_id: Optional[str] = None
 
 
 class LeadUpdate(BaseModel):
@@ -90,6 +91,7 @@ class LeadOut(BaseModel):
     parsed_json: Optional[dict[str, Any]] = None
     source: str
     firebase_alert_id: Optional[str] = None
+    broker_id: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -120,6 +122,7 @@ class PropertyCreate(BaseModel):
     description: Optional[str] = None
     broker_remarks: Optional[str] = None
     images: list[str] = Field(default_factory=list)
+    broker_id: Optional[str] = None
 
 
 class PropertyOut(PropertyCreate):

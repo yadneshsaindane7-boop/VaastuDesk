@@ -139,12 +139,14 @@ export async function updateCurrentBroker(
 export async function fetchLeads(params: {
   category?: string;
   status?: string;
+  broker_id?: string;
   page?: number;
   page_size?: number;
 }): Promise<LeadsListResponse> {
   const q = new URLSearchParams();
   if (params.category) q.set("category", params.category);
   if (params.status) q.set("status", params.status);
+  if (params.broker_id) q.set("broker_id", params.broker_id);
   if (params.page) q.set("page", String(params.page));
   if (params.page_size) q.set("page_size", String(params.page_size));
   const qs = q.toString();
@@ -173,10 +175,12 @@ export async function fetchLeadMessages(id: string): Promise<MessageRecord[]> {
 export async function fetchProperties(params?: {
   category?: string;
   locality?: string;
+  broker_id?: string;
 }): Promise<Property[]> {
   const q = new URLSearchParams();
   if (params?.category) q.set("category", params.category);
   if (params?.locality) q.set("locality", params.locality);
+  if (params?.broker_id) q.set("broker_id", params.broker_id);
   const qs = q.toString();
   return apiFetch<Property[]>(qs ? `/api/properties?${qs}` : "/api/properties");
 }
@@ -194,6 +198,7 @@ export interface CreatePropertyPayload {
   furnished: boolean;
   description?: string;
   broker_remarks?: string;
+  broker_id?: string;
 }
 
 export async function createProperty(data: CreatePropertyPayload): Promise<Property> {
@@ -208,14 +213,16 @@ export async function createProperty(data: CreatePropertyPayload): Promise<Prope
 }
 
 export interface PublicBrokerContact {
+  id?: string | null;
   name: string;
   phone: string;
   agency_name: string;
   city: string;
 }
 
-export async function fetchPublicBrokerContact(): Promise<PublicBrokerContact> {
-  return apiFetch<PublicBrokerContact>("/api/auth/public-broker", undefined, 1);
+export async function fetchPublicBrokerContact(brokerId?: string | null): Promise<PublicBrokerContact> {
+  const qs = brokerId ? `?broker=${encodeURIComponent(brokerId)}` : "";
+  return apiFetch<PublicBrokerContact>(`/api/auth/public-broker${qs}`, undefined, 1);
 }
 
 export interface PublicInquiryPayload {
@@ -227,6 +234,7 @@ export interface PublicInquiryPayload {
   budget_lakhs?: number;
   urgency?: "HIGH" | "MEDIUM" | "LOW";
   message: string;
+  broker_id?: string;
 }
 
 export interface PublicInquiryResponse {
@@ -249,10 +257,12 @@ export async function submitPublicInquiry(data: PublicInquiryPayload): Promise<P
 export async function downloadLeadsExcel(params?: {
   category?: string;
   status?: string;
+  broker_id?: string;
 }): Promise<void> {
   const qs = new URLSearchParams();
   if (params?.category && params.category !== "ALL") qs.set("category", params.category);
   if (params?.status) qs.set("status", params.status);
+  if (params?.broker_id) qs.set("broker_id", params.broker_id);
   const queryStr = qs.toString() ? `?${qs.toString()}` : "";
 
   const baseUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, ""); const res = await fetch(`${baseUrl}/api/leads/export/excel${queryStr}`);

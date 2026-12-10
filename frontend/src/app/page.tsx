@@ -153,7 +153,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => {
-                  const url = `${window.location.origin}/inquire`;
+                  const url = `${window.location.origin}/inquire?broker=${encodeURIComponent(broker.id)}`;
                   void navigator.clipboard.writeText(url);
                   setCopiedLink(true);
                   setTimeout(() => setCopiedLink(false), 2500);
@@ -168,7 +168,7 @@ export default function DashboardPage() {
                 <span className="hidden sm:inline">{copiedLink ? "Client Link Copied!" : "Share Client Form"}</span>
               </button>
               <a
-                href="/inquire"
+                href={`/inquire?broker=${encodeURIComponent(broker.id)}`}
                 target="_blank"
                 rel="noreferrer"
                 className="rounded-xl border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
@@ -225,12 +225,13 @@ export default function DashboardPage() {
           {section === "LEADS" ? (
             <LeadsPanel
               activeTab={activeTab}
+              brokerId={broker.id}
               refreshTrigger={alerts.length}
               externalLeadId={openLeadId}
               onExternalLeadHandled={() => setOpenLeadId(null)}
             />
           ) : (
-            <PropertiesPanel activeTab={activeTab} />
+            <PropertiesPanel activeTab={activeTab} brokerId={broker.id} />
           )}
         </main>
       </div>

@@ -41,12 +41,15 @@ async def create_lead(lead: LeadCreate) -> dict[str, Any]:
 async def get_leads(
     category: str | None = None,
     status: str | None = None,
+    broker_id: str | None = None,
     page: int = 1,
     page_size: int = 25,
 ) -> tuple[list[dict[str, Any]], int]:
     sb = get_supabase()
     query = sb.table("leads").select("*", count="exact")
 
+    if broker_id:
+        query = query.eq("broker_id", broker_id)
     if category:
         query = query.eq("category", category)
     if status:
@@ -98,10 +101,13 @@ async def create_property(prop: PropertyCreate) -> dict[str, Any]:
 async def get_properties(
     category: str | None = None,
     locality: str | None = None,
+    broker_id: str | None = None,
     is_available: bool = True,
 ) -> list[dict[str, Any]]:
     sb = get_supabase()
     query = sb.table("properties").select("*").eq("is_available", is_available)
+    if broker_id:
+        query = query.eq("broker_id", broker_id)
     if category:
         query = query.eq("category", category)
     if locality:
