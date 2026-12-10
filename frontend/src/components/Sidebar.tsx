@@ -3,16 +3,21 @@
 import { cn } from "@/lib/utils";
 import type { PropertyCategory } from "@/lib/types";
 
+export type WorkspaceSection = "LEADS" | "PROPERTIES";
+
 interface SidebarProps {
+  section: WorkspaceSection;
+  onSectionChange: (sec: WorkspaceSection) => void;
   activeTab: "ALL" | PropertyCategory;
   onTabChange: (tab: "ALL" | PropertyCategory) => void;
   unreadCount: number;
+  apiOnline: boolean | null;
   isOpen: boolean;
   onClose: () => void;
 }
 
-const NAV_ITEMS: Array<{ key: "ALL" | PropertyCategory; label: string; badge?: string }> = [
-  { key: "ALL", label: "All Inquiries" },
+const NAV_ITEMS: Array<{ key: "ALL" | PropertyCategory; label: string }> = [
+  { key: "ALL", label: "All Segments" },
   { key: "1BHK", label: "1 BHK Flats" },
   { key: "2BHK", label: "2 BHK Flats" },
   { key: "3BHK", label: "3 BHK Flats" },
@@ -22,7 +27,10 @@ const NAV_ITEMS: Array<{ key: "ALL" | PropertyCategory; label: string; badge?: s
 ];
 
 function CategoryIcon({ category, active }: { category: "ALL" | PropertyCategory; active: boolean }) {
-  const cls = cn("h-4 w-4 flex-shrink-0 transition-colors", active ? "text-emerald-400" : "text-slate-400 group-hover:text-slate-200");
+  const cls = cn(
+    "h-4 w-4 flex-shrink-0 transition-colors",
+    active ? "text-emerald-400" : "text-slate-400 group-hover:text-slate-200"
+  );
   switch (category) {
     case "ALL":
       return (
@@ -57,7 +65,16 @@ function CategoryIcon({ category, active }: { category: "ALL" | PropertyCategory
   }
 }
 
-export function Sidebar({ activeTab, onTabChange, unreadCount, isOpen, onClose }: SidebarProps) {
+export function Sidebar({
+  section,
+  onSectionChange,
+  activeTab,
+  onTabChange,
+  unreadCount,
+  apiOnline,
+  isOpen,
+  onClose,
+}: SidebarProps) {
   return (
     <aside
       className={cn(
@@ -75,7 +92,7 @@ export function Sidebar({ activeTab, onTabChange, unreadCount, isOpen, onClose }
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold tracking-tight text-white">VaastuDesk</p>
-          <p className="text-[11px] font-medium text-slate-400">Brokerage OS</p>
+          <p className="text-[11px] font-medium text-slate-400">Pune Brokerage OS</p>
         </div>
         {unreadCount > 0 && (
           <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-slate-950">
@@ -93,9 +110,40 @@ export function Sidebar({ activeTab, onTabChange, unreadCount, isOpen, onClose }
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-5">
+      {/* Primary Workspace Switcher */}
+      <div className="px-3 pt-4 pb-2">
         <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-          Inventory Segments
+          Workspace
+        </p>
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-900 p-1 border border-slate-800">
+          <button
+            onClick={() => onSectionChange("LEADS")}
+            className={cn(
+              "rounded-lg py-2 text-xs font-semibold transition-all",
+              section === "LEADS"
+                ? "bg-emerald-500 text-slate-950 shadow-xs"
+                : "text-slate-400 hover:text-white"
+            )}
+          >
+            Buyer Leads
+          </button>
+          <button
+            onClick={() => onSectionChange("PROPERTIES")}
+            className={cn(
+              "rounded-lg py-2 text-xs font-semibold transition-all",
+              section === "PROPERTIES"
+                ? "bg-emerald-500 text-slate-950 shadow-xs"
+                : "text-slate-400 hover:text-white"
+            )}
+          >
+            Properties
+          </button>
+        </div>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-3 py-3">
+        <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+          Property Segments
         </p>
         <ul className="space-y-1">
           {NAV_ITEMS.map(({ key, label }) => {
@@ -124,11 +172,26 @@ export function Sidebar({ activeTab, onTabChange, unreadCount, isOpen, onClose }
       <div className="border-t border-slate-800/80 p-4">
         <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-3">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-xs font-semibold text-slate-200">WhatsApp Webhook Live</span>
+            <span
+              className={cn(
+                "h-2 w-2 rounded-full",
+                apiOnline === null
+                  ? "bg-amber-400 animate-pulse"
+                  : apiOnline
+                  ? "bg-emerald-400 animate-pulse"
+                  : "bg-rose-500"
+              )}
+            />
+            <span className="text-xs font-semibold text-slate-200">
+              {apiOnline === null
+                ? "Connecting to API..."
+                : apiOnline
+                ? "Backend & Webhook Online"
+                : "Backend Waking Up"}
+            </span>
           </div>
           <p className="mt-1 text-[11px] text-slate-400">
-            Auto-capturing &amp; qualifying incoming buyer inquiries.
+            Pune &amp; PCMC lead qualification active.
           </p>
         </div>
       </div>

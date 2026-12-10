@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { updateLead, fetchLeadMessages } from "@/lib/api";
-import type { Lead, MessageRecord, LeadStatus } from "@/lib/types";
+import { updateLead, fetchLeadMessages, fetchProperties } from "@/lib/api";
+import type { Lead, MessageRecord, LeadStatus, Property } from "@/lib/types";
 import { STATUS_LABELS, STATUS_COLORS, formatBudget } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
@@ -20,21 +20,39 @@ const ALL_STATUSES: LeadStatus[] = [
 
 export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
   const [messages, setMessages] = useState<MessageRecord[]>([]);
+  const [matchedProps, setMatchedProps] = useState<Property[]>([]);
+  const [loadingMatches, setLoadingMatches] = useState(false);
   const [notes, setNotes] = useState(lead.broker_notes ?? "");
   const [status, setStatus] = useState<LeadStatus>(lead.status as LeadStatus);
   const [siteVisitDate, setSiteVisitDate] = useState(
-    lead.site_visit_date ? lead.site_visit_date.slice(0, 16) : ""
+    lead.site_visit_date ? lead.site_visit_date.slice(0, 10) : ""
   );
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (open) {
-      setNotes(lead.broker_notes ?? "");
-      setStatus(lead.status as LeadStatus);
-      setSiteVisitDate(lead.site_visit_date ? lead.site_visit_date.slice(0, 16) : "");
-      fetchLeadMessages(lead.id).then(setMessages).catch(console.error);
-    }
+    if (!open) return;
+    setNotes(lead.broker_notes ?? "");
+    setStatus(lead.status as LeadStatus);
+    setSiteVisitDate(lead.site_visit_date ? lead.site_visit_date.slice(0, 10) : "");
+    fetchLeadMessages(lead.id).then(setMessages).catch(console.error);
+
+    setLoadingMatches(true);
+    fetchProperties({
+      category: lead.category ?? undefined,
+    })
+      .then((all) => {
+        const filtered = all.filter((p) => {
+          const budgetOk =
+            !lead.budget_inr_max ||
+            !p.price_inr ||
+            p.price_inr <= lead.budget_inr_max * 1.15;
+          return budgetOk;
+        });
+        setMatchedProps(filtered.slice(0, 4));
+      })
+      .catch(console.error)
+      .finally(() => setLoadingMatches(false));
   }, [open, lead]);
 
   const handleSave = async () => {
@@ -43,7 +61,7 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
       const updated = await updateLead(lead.id, {
         status,
         broker_notes: notes,
-        site_visit_date: siteVisitDate ? new Date(siteVisitDate).toISOString() : undefined,
+        site_visit_date: siteVisitDate || undefined,
       });
       onUpdate(updated);
     } catch (err) {
@@ -57,9 +75,20 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
   const pitchMessage = () => {
     const clientName = lead.name ? ` ${lead.name}` : "";
     const cat = lead.category ?? "property";
-    const loc = lead.preferred_locality ?? "your preferred locality";
+    const loc = lead.preferred_locality ?? "Pune";
     const budget = formatBudget(lead.budget_inr_min, lead.budget_inr_max);
     return `Hi${clientName}, thank you for reaching out regarding a ${cat} in ${loc} (${budget}). I have shortlisted verified options matching your requirement. When would be a good time for a quick call or site visit?`;
+  };
+
+  const buildPropertyShareUrl = (prop: Property) => {
+    const clientName = lead.name ? ` ${lead.name}` : "";
+    const priceText = prop.price_inr
+      ? formatBudget(undefined, prop.price_inr)
+      : prop.rent_inr_month
+      ? `Rs.${prop.rent_inr_month.toLocaleString("en-IN")}/mo`
+      : "Price on request";
+    const text = `Hi${clientName}, sharing a verified ${prop.category} option in ${prop.locality}:\n*${prop.title}*\nPrice: ${priceText}${prop.area_sqft ? ` | Area: ${prop.area_sqft} sq.ft` : ""}\nWould you like to schedule a site visit?`;
+    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
   };
 
   const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(pitchMessage())}`;
@@ -118,9 +147,6 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
             href={`tel:+${cleanPhone}`}
             className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
           >
-            <svg className="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-            </svg>
             Call Client
           </a>
           <a
@@ -129,25 +155,18 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
             rel="noopener noreferrer"
             className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
           >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-            </svg>
             WhatsApp Reply
           </a>
           <button
             onClick={handleCopyPitch}
             className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
           >
-            <svg className="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-            </svg>
             {copied ? "Copied!" : "Copy Pitch"}
           </button>
         </div>
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-          {/* Structured Requirement Matrix */}
           <div className="grid grid-cols-2 gap-3">
             <InfoCard label="Property Segment" value={lead.category ?? "General"} />
             <InfoCard label="Budget Range" value={formatBudget(lead.budget_inr_min, lead.budget_inr_max)} />
@@ -155,7 +174,6 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
             <InfoCard label="Buyer Intent" value={lead.intent_type} />
           </div>
 
-          {/* Original Inquiry */}
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
               Client Inquiry Message
@@ -163,6 +181,54 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm text-slate-800 leading-relaxed">
               &ldquo;{lead.raw_message}&rdquo;
             </div>
+          </div>
+
+          {/* Auto-Matched Inventory */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Matching Inventory ({matchedProps.length})
+              </p>
+              {lead.category && (
+                <span className="text-[11px] text-slate-400">Filtered by {lead.category}</span>
+              )}
+            </div>
+            {loadingMatches ? (
+              <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
+            ) : matchedProps.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-3 text-xs text-slate-500">
+                No matching {lead.category ?? ""} properties added yet. Add listings in the Properties tab to match automatically.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {matchedProps.map((prop) => (
+                  <div
+                    key={prop.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">{prop.title}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {prop.locality} &bull;{" "}
+                        {prop.price_inr
+                          ? formatBudget(undefined, prop.price_inr)
+                          : prop.rent_inr_month
+                          ? `₹${prop.rent_inr_month.toLocaleString("en-IN")}/mo`
+                          : "Price on call"}
+                      </p>
+                    </div>
+                    <a
+                      href={buildPropertyShareUrl(prop)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-shrink-0 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      Send Option
+                    </a>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Pipeline Stage Selector */}
@@ -194,7 +260,7 @@ export function LeadDrawer({ lead, open, onClose, onUpdate }: LeadDrawerProps) {
               Schedule Site Visit
             </label>
             <input
-              type="datetime-local"
+              type="date"
               value={siteVisitDate}
               onChange={(e) => setSiteVisitDate(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"

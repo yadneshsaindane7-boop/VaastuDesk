@@ -44,35 +44,33 @@ export function LeadsPanel({
 }: LeadsPanelProps) {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
+  const [urgentOnly, setUrgentOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<"LIST" | "BOARD">("LIST");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const loadLeads = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await fetchLeads({
         category: activeTab === "ALL" ? undefined : activeTab,
-        status: statusFilter || undefined,
-        page,
-        page_size: 50,
+        page: 1,
+        page_size: 100,
       });
       setLeads(res.items);
       setTotal(res.total);
     } catch (err) {
       console.error("Failed to load leads:", err);
+      setLoadError("Backend server is waking up from idle sleep. Click Retry to load your leads.");
     } finally {
       setLoading(false);
     }
-  }, [activeTab, statusFilter, page, refreshTrigger]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [activeTab, statusFilter]);
+  }, [activeTab, refreshTrigger]);
 
   useEffect(() => {
     void loadLeads();
@@ -81,6 +79,7 @@ export function LeadsPanel({
   useEffect(() => {
     if (!externalLeadId) return;
     setStatusFilter("");
+    setUrgentOnly(false);
     const existing = leads.find((l) => l.id === externalLeadId);
     if (existing) {
       setSelectedLead(existing);
@@ -99,15 +98,24 @@ export function LeadsPanel({
 
   const filteredLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return leads;
-    return leads.filter(
-      (l) =>
+    return leads.filter((l) => {
+      if (statusFilter === "ACTIVE_DEALS") {
+        if (l.status !== "SITE_VISIT" && l.status !== "NEGOTIATION" && l.status !== "CLOSED") {
+          return false;
+        }
+      } else if (statusFilter && l.status !== statusFilter) {
+        return false;
+      }
+      if (urgentOnly && l.urgency !== "HIGH") return false;
+      if (!q) return true;
+      return (
         (l.name ?? "").toLowerCase().includes(q) ||
         l.phone.toLowerCase().includes(q) ||
         (l.preferred_locality ?? "").toLowerCase().includes(q) ||
         l.raw_message.toLowerCase().includes(q)
-    );
-  }, [leads, searchQuery]);
+      );
+    });
+  }, [leads, statusFilter, urgentOnly, searchQuery]);
 
   const metrics = useMemo(() => {
     const newCount = leads.filter((l) => l.status === "NEW").length;
@@ -139,31 +147,51 @@ export function LeadsPanel({
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
-      {/* KPI Summary Strip */}
+      {/* Clickable KPI Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           title="Total Pipeline"
           value={total}
-          subtitle={activeTab === "ALL" ? "Across all segments" : `Filtered by ${activeTab}`}
+          subtitle="Show all inquiries"
           accent="slate"
+          active={!statusFilter && !urgentOnly}
+          onClick={() => {
+            setStatusFilter("");
+            setUrgentOnly(false);
+          }}
         />
         <KpiCard
           title="Uncontacted (New)"
           value={metrics.newCount}
-          subtitle="Awaiting first broker call"
+          subtitle="Click to filter new leads"
           accent="blue"
+          active={statusFilter === "NEW"}
+          onClick={() => {
+            setUrgentOnly(false);
+            setStatusFilter((prev) => (prev === "NEW" ? "" : "NEW"));
+          }}
         />
         <KpiCard
           title="High Urgency"
           value={metrics.urgentCount}
-          subtitle="Immediate purchase timeline"
+          subtitle="Click to filter hot leads"
           accent="rose"
+          active={urgentOnly}
+          onClick={() => {
+            setStatusFilter("");
+            setUrgentOnly((prev) => !prev);
+          }}
         />
         <KpiCard
           title="Visits & Negotiations"
           value={metrics.activeDeals}
           subtitle="Active closing pipeline"
           accent="emerald"
+          active={statusFilter === "ACTIVE_DEALS"}
+          onClick={() => {
+            setUrgentOnly(false);
+            setStatusFilter((prev) => (prev === "ACTIVE_DEALS" ? "" : "ACTIVE_DEALS"));
+          }}
         />
       </div>
 
@@ -177,7 +205,6 @@ export function LeadsPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Search Input */}
           <div className="relative flex-1 sm:w-64 sm:flex-initial">
             <svg
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400"
@@ -192,14 +219,13 @@ export function LeadsPanel({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search name, phone, locality..."
+              placeholder="Search name, phone, Pune locality..."
               className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
-          {/* Stage Filter */}
           <select
-            value={statusFilter}
+            value={statusFilter === "ACTIVE_DEALS" ? "" : statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
@@ -210,7 +236,14 @@ export function LeadsPanel({
             ))}
           </select>
 
-          {/* List vs Pipeline Board Switcher */}
+          <button
+            onClick={() => void loadLeads()}
+            disabled={loading}
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {loading ? "Syncing..." : "Refresh"}
+          </button>
+
           <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
             <button
               onClick={() => setViewMode("LIST")}
@@ -238,9 +271,28 @@ export function LeadsPanel({
         </div>
       </div>
 
+      {/* Cold-Start Error Banner */}
+      {loadError && !loading && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-amber-950">
+          <div>
+            <p className="text-sm font-bold">API Server Waking Up</p>
+            <p className="text-xs text-amber-800 mt-0.5">{loadError}</p>
+          </div>
+          <button
+            onClick={() => void loadLeads()}
+            className="rounded-xl bg-amber-900 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-950 self-start sm:self-auto"
+          >
+            Retry Connection
+          </button>
+        </div>
+      )}
+
       {/* Loading State */}
       {loading && (
         <div className="space-y-3">
+          <p className="text-xs font-medium text-slate-500">
+            Syncing live pipeline from backend (may take ~20s if server was idle)...
+          </p>
           {[...Array(4)].map((_, i) => (
             <div key={i} className="h-24 rounded-2xl bg-white animate-pulse border border-slate-200" />
           ))}
@@ -248,16 +300,11 @@ export function LeadsPanel({
       )}
 
       {/* Empty State */}
-      {!loading && filteredLeads.length === 0 && (
+      {!loading && !loadError && filteredLeads.length === 0 && (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center px-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 mb-3">
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
-            </svg>
-          </div>
           <p className="text-sm font-semibold text-slate-800">No matching inquiries found</p>
           <p className="text-xs text-slate-500 mt-1 max-w-sm">
-            Incoming WhatsApp property inquiries will appear here automatically in real time.
+            Try clearing your active filters or send a test inquiry to your WhatsApp webhook.
           </p>
         </div>
       )}
@@ -286,7 +333,6 @@ export function LeadsPanel({
                 className="group rounded-2xl border border-slate-200 bg-white p-4 hover:border-emerald-400/70 hover:shadow-md transition-all cursor-pointer"
               >
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  {/* Left Client Info */}
                   <div className="flex items-start gap-3.5 min-w-0 flex-1">
                     <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 font-bold text-sm">
                       {lead.name ? lead.name[0]?.toUpperCase() : lead.phone.slice(-2)}
@@ -329,7 +375,6 @@ export function LeadsPanel({
                     </div>
                   </div>
 
-                  {/* Right Broker Quick Actions */}
                   <div className="flex items-center gap-2 pt-2 border-t border-slate-100 lg:border-0 lg:pt-0 flex-shrink-0">
                     <a
                       href={`tel:+${cleanPhone}`}
@@ -351,7 +396,6 @@ export function LeadsPanel({
                       <button
                         onClick={(e) => handleAdvanceStage(e, lead)}
                         className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-700"
-                        title={`Move to ${STATUS_LABELS[NEXT_STAGE[lead.status]!]}`}
                       >
                         {STATUS_LABELS[NEXT_STAGE[lead.status]!]} &rarr;
                       </button>
@@ -446,11 +490,15 @@ function KpiCard({
   value,
   subtitle,
   accent,
+  active,
+  onClick,
 }: {
   title: string;
   value: number;
   subtitle: string;
   accent: "slate" | "blue" | "rose" | "emerald";
+  active?: boolean;
+  onClick?: () => void;
 }) {
   const dotColors = {
     slate: "bg-slate-900",
@@ -459,13 +507,20 @@ function KpiCard({
     emerald: "bg-emerald-600",
   };
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "text-left rounded-2xl border bg-white p-4 shadow-xs transition-all hover:border-slate-400",
+        active ? "border-emerald-500 ring-2 ring-emerald-500/20" : "border-slate-200"
+      )}
+    >
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold text-slate-500">{title}</p>
         <span className={cn("h-2 w-2 rounded-full", dotColors[accent])} />
       </div>
       <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">{value}</p>
       <p className="mt-1 text-[11px] text-slate-400">{subtitle}</p>
-    </div>
+    </button>
   );
 }
