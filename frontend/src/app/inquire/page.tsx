@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   fetchProperties,
   fetchPublicBrokerContact,
@@ -30,12 +30,14 @@ function formatPrice(inr?: number | null): string {
 }
 
 export default function PublicClientPortalPage() {
+  const formRef = useRef<HTMLDivElement | null>(null);
+
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [intentType, setIntentType] = useState<"BUY" | "RENT" | "INVEST">("BUY");
   const [category, setCategory] = useState<PropertyCategory>("3BHK");
-  const [locality, setLocality] = useState("Baner");
-  const [budgetValue, setBudgetValue] = useState("125");
+  const [locality, setLocality] = useState("");
+  const [budgetValue, setBudgetValue] = useState("");
   const [urgency, setUrgency] = useState<"HIGH" | "MEDIUM" | "LOW">("HIGH");
   const [message, setMessage] = useState("");
 
@@ -43,11 +45,13 @@ export default function PublicClientPortalPage() {
   const [submissionResult, setSubmissionResult] = useState<PublicInquiryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [featuredProps, setFeaturedProps] = useState<Property[]>([]);
-  const [selectedPropertyBrokerId, setSelectedPropertyBrokerId] = useState<string | null>(null);
+  const [activeListingModal, setActiveListingModal] = useState<Property | null>(null);
+  const [selectedListing, setSelectedListing] = useState<Property | null>(null);
+
   const [brokerContact, setBrokerContact] = useState<PublicBrokerContact>({
     name: "Principal Broker",
     phone: "",
-    agency_name: "VaastuDesk Pune Realty",
+    agency_name: "VaastuDesk Realty",
     city: "Pune",
   });
 
@@ -60,9 +64,32 @@ export default function PublicClientPortalPage() {
         const resolvedId = brokerParam || contact.id || undefined;
         return fetchProperties(resolvedId ? { broker_id: resolvedId } : undefined);
       })
-      .then((list) => setFeaturedProps(list.slice(0, 6)))
+      .then((list) => setFeaturedProps(list))
       .catch(() => {});
   }, []);
+
+  function handleSelectListingForInquiry(prop: Property) {
+    setSubmissionResult(null);
+    setSelectedListing(prop);
+    setCategory(prop.category);
+    setLocality(prop.locality || "");
+    if (prop.rent_inr_month && !prop.price_inr) {
+      setIntentType("RENT");
+      setBudgetValue(String(Math.round(prop.rent_inr_month / 1000)));
+    } else if (prop.price_inr) {
+      setIntentType("BUY");
+      setBudgetValue(String(Number((prop.price_inr / 100_000).toFixed(1))));
+    } else {
+      setBudgetValue("");
+    }
+    // Keep Specific Requirements empty so only placeholder is shown
+    setMessage("");
+    setActiveListingModal(null);
+
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -70,7 +97,6 @@ export default function PublicClientPortalPage() {
     setSubmitting(true);
     try {
       const numericBudget = Number(budgetValue);
-      // For RENT, user enters monthly rent in thousands (e.g. 35 -> 0.35 lakhs); for BUY/INVEST, in lakhs
       const budgetLakhs =
         Number.isFinite(numericBudget) && numericBudget > 0
           ? intentType === "RENT"
@@ -78,23 +104,38 @@ export default function PublicClientPortalPage() {
             : numericBudget
           : undefined;
 
-      const defaultMsg =
+      const locLabel = locality.trim() || brokerContact.city || "preferred locality";
+      const budgetText = budgetValue.trim()
+        ? intentType === "RENT"
+          ? ` around ₹${budgetValue}k/month`
+          : ` around ₹${budgetValue} Lakhs`
+        : "";
+
+      const propertyPrefix = selectedListing
+        ? `[Property: ${selectedListing.title} in ${selectedListing.locality}] `
+        : "";
+
+      const fallbackSummary =
         intentType === "RENT"
-          ? `Looking to rent/lease a ${category} in ${locality} around ₹${budgetValue}k/month.`
+          ? `${propertyPrefix}Looking to rent/lease a ${category} in ${locLabel}${budgetText}.`
           : intentType === "INVEST"
-          ? `Looking to invest in a ${category} in ${locality} with capital around ₹${budgetValue} Lakhs.`
-          : `Looking to buy a ${category} in ${locality} around ₹${budgetValue} Lakhs.`;
+          ? `${propertyPrefix}Looking to invest in a ${category} in ${locLabel}${budgetText}.`
+          : `${propertyPrefix}Looking to buy a ${category} in ${locLabel}${budgetText}.`;
+
+      const finalMessage = message.trim()
+        ? `${propertyPrefix}${message.trim()}`
+        : fallbackSummary;
 
       const res = await submitPublicInquiry({
         name,
         phone,
         intent_type: intentType,
         category,
-        preferred_locality: locality,
+        preferred_locality: locality.trim() || undefined,
         budget_lakhs: budgetLakhs,
         urgency,
-        message: message.trim() || defaultMsg,
-        broker_id: selectedPropertyBrokerId || brokerContact.id || undefined,
+        message: finalMessage,
+        broker_id: selectedListing?.broker_id || brokerContact.id || undefined,
       });
       setSubmissionResult(res);
     } catch (err) {
@@ -106,15 +147,20 @@ export default function PublicClientPortalPage() {
 
   function handleReset() {
     setSubmissionResult(null);
+    setSelectedListing(null);
     setName("");
     setPhone("");
+    setLocality("");
+    setBudgetValue("");
     setMessage("");
   }
 
   const brokerWaDigits = brokerContact.phone.replace(/\D/g, "");
   const clientWaHref = brokerWaDigits
     ? `https://wa.me/${brokerWaDigits}?text=${encodeURIComponent(
-        `Hi ${brokerContact.name}, I just submitted my ${category} (${intentType}) inquiry for ${locality} on ${brokerContact.agency_name}. My name is ${name}.`
+        `Hi ${brokerContact.name}, I just submitted my ${category} (${intentType}) inquiry${
+          locality.trim() ? ` for ${locality.trim()}` : ""
+        } on ${brokerContact.agency_name}. My name is ${name}.`
       )}`
     : null;
 
@@ -167,42 +213,55 @@ export default function PublicClientPortalPage() {
                   Available Listings ({featuredProps.length})
                 </h2>
                 <div className="space-y-2.5">
-                  {featuredProps.map((prop) => (
-                    <div
-                      key={prop.id}
-                      onClick={() => {
-                        setSubmissionResult(null);
-                        setCategory(prop.category);
-                        setLocality(prop.locality);
-                        if (prop.broker_id) setSelectedPropertyBrokerId(prop.broker_id);
-                        setMessage(`Interested in "${prop.title}" in ${prop.locality}. Please share floor plan and site visit timings.`);
-                      }}
-                      className="cursor-pointer rounded-2xl border border-slate-200 bg-white p-3.5 hover:border-emerald-400 hover:shadow-xs transition-all"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 mr-1.5">
-                            {prop.category}
+                  {featuredProps.map((prop) => {
+                    const isSelected = selectedListing?.id === prop.id;
+                    return (
+                      <button
+                        key={prop.id}
+                        type="button"
+                        onClick={() => setActiveListingModal(prop)}
+                        className={`w-full text-left cursor-pointer rounded-2xl border p-3.5 transition-all active:scale-[0.99] ${
+                          isSelected
+                            ? "border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-500/20"
+                            : "border-slate-200 bg-white hover:border-emerald-400 hover:shadow-xs"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 mr-1.5">
+                              {prop.category}
+                            </span>
+                            <span className="text-xs font-medium text-slate-500">{prop.locality}</span>
+                            <p className="text-sm font-bold text-slate-900 mt-1">{prop.title}</p>
+                          </div>
+                          <span className="text-xs font-extrabold text-emerald-700 whitespace-nowrap">
+                            {prop.price_inr
+                              ? formatPrice(prop.price_inr)
+                              : prop.rent_inr_month
+                              ? `${formatPrice(prop.rent_inr_month)}/mo`
+                              : "On Request"}
                           </span>
-                          <span className="text-xs font-medium text-slate-500">{prop.locality}</span>
-                          <p className="text-sm font-bold text-slate-900 mt-1">{prop.title}</p>
                         </div>
-                        <span className="text-xs font-extrabold text-emerald-700 whitespace-nowrap">
-                          {prop.price_inr ? formatPrice(prop.price_inr) : prop.rent_inr_month ? `${formatPrice(prop.rent_inr_month)}/mo` : "On Request"}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-emerald-600 font-medium mt-1.5">
-                        Click to inquire about this property →
-                      </p>
-                    </div>
-                  ))}
+                        <div className="mt-2 flex items-center justify-between">
+                          <span className="text-[11px] text-emerald-600 font-semibold">
+                            Tap to view details &amp; inquire →
+                          </span>
+                          {isSelected && (
+                            <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                              Selected
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
           </div>
 
           {/* Right Column */}
-          <div className="lg:col-span-7">
+          <div ref={formRef} className="lg:col-span-7 scroll-mt-6">
             <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
               {submissionResult ? (
                 <div className="py-4 space-y-5">
@@ -224,7 +283,6 @@ export default function PublicClientPortalPage() {
                     </div>
                   </div>
 
-                  {/* Direct Automated Response Card */}
                   <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
@@ -260,13 +318,33 @@ export default function PublicClientPortalPage() {
                   </div>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">Submit Your Property Requirement</h2>
                     <p className="text-xs text-slate-500 mt-0.5">
                       Receive an instant response and matched listings directly from our broker desk.
                     </p>
                   </div>
+
+                  {selectedListing && (
+                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                          Selected Listing
+                        </p>
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {selectedListing.title} • {selectedListing.locality}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedListing(null)}
+                        className="shrink-0 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">I am looking to</label>
@@ -277,7 +355,7 @@ export default function PublicClientPortalPage() {
                           type="button"
                           onClick={() => {
                             setIntentType(item);
-                            setBudgetValue(item === "RENT" ? "35" : "125");
+                            setBudgetValue("");
                           }}
                           className={`rounded-xl py-2 text-xs font-bold border transition-colors ${
                             intentType === item
@@ -297,10 +375,11 @@ export default function PublicClientPortalPage() {
                       <input
                         type="text"
                         required
+                        autoComplete="off"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="e.g. Rohan Deshmukh"
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
                     <div>
@@ -308,10 +387,11 @@ export default function PublicClientPortalPage() {
                       <input
                         type="tel"
                         required
+                        autoComplete="off"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+91 98230 54321"
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                        placeholder="e.g. +91 98230 54321"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -336,11 +416,12 @@ export default function PublicClientPortalPage() {
                       <label className="block text-xs font-semibold text-slate-700 mb-1">Preferred Locality</label>
                       <input
                         type="text"
+                        autoComplete="off"
                         list="pune-localities"
                         value={locality}
                         onChange={(e) => setLocality(e.target.value)}
                         placeholder="e.g. Baner"
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
                       />
                       <datalist id="pune-localities">
                         {POPULAR_LOCALITIES.map((loc) => (
@@ -361,10 +442,11 @@ export default function PublicClientPortalPage() {
                         type="number"
                         min="1"
                         step="any"
+                        autoComplete="off"
                         value={budgetValue}
                         onChange={(e) => setBudgetValue(e.target.value)}
                         placeholder={intentType === "RENT" ? "e.g. 35" : "e.g. 125"}
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -401,6 +483,7 @@ export default function PublicClientPortalPage() {
                     </label>
                     <textarea
                       rows={3}
+                      autoComplete="off"
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder={
@@ -410,7 +493,7 @@ export default function PublicClientPortalPage() {
                           ? "e.g. Need semi-furnished 2BHK with covered parking near Balewadi High Street..."
                           : "e.g. Need east-facing 3BHK near Balewadi High Street with covered parking, ready to move..."
                       }
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
                     />
                   </div>
 
@@ -433,6 +516,112 @@ export default function PublicClientPortalPage() {
           </div>
         </div>
       </main>
+
+      {/* Interactive Property Details Modal when a Listing Card is Clicked */}
+      {activeListingModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4"
+          onClick={() => setActiveListingModal(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-md bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                    {activeListingModal.category}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {activeListingModal.locality}
+                  </span>
+                </div>
+                <h3 className="mt-1.5 text-lg font-extrabold text-slate-900">
+                  {activeListingModal.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveListingModal(null)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Close property details"
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Quoted Price
+                </p>
+                <p className="text-lg font-extrabold text-emerald-700">
+                  {activeListingModal.price_inr
+                    ? formatPrice(activeListingModal.price_inr)
+                    : activeListingModal.rent_inr_month
+                    ? `${formatPrice(activeListingModal.rent_inr_month)} / month`
+                    : "Price on Request"}
+                </p>
+              </div>
+              {activeListingModal.area_sqft && (
+                <div className="text-right">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Carpet / Built-up Area
+                  </p>
+                  <p className="text-sm font-bold text-slate-900">
+                    {activeListingModal.area_sqft} sq.ft
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2 text-xs">
+              {typeof activeListingModal.bedrooms === "number" && (
+                <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                  {activeListingModal.bedrooms} Bedrooms
+                </span>
+              )}
+              {typeof activeListingModal.bathrooms === "number" && (
+                <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                  {activeListingModal.bathrooms} Bathrooms
+                </span>
+              )}
+              <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                {activeListingModal.parking ? "Covered Parking" : "No Dedicated Parking"}
+              </span>
+              <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                {activeListingModal.furnished ? "Furnished" : "Unfurnished"}
+              </span>
+            </div>
+
+            {activeListingModal.description && (
+              <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 rounded-xl p-3 border border-slate-100">
+                {activeListingModal.description}
+              </p>
+            )}
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => handleSelectListingForInquiry(activeListingModal)}
+                className="flex-1 rounded-xl bg-emerald-600 py-3 text-xs font-bold text-white hover:bg-emerald-700 transition-colors"
+              >
+                Inquire About This Property →
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveListingModal(null)}
+                className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -12,8 +12,8 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [agencyName, setAgencyName] = useState("VaastuDesk Pune Realty");
-  const [city, setCity] = useState("Pune");
+  const [agencyName, setAgencyName] = useState("");
+  const [city, setCity] = useState("");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -125,7 +125,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-3.5">
+          <form onSubmit={handleSubmit} autoComplete="off" className="space-y-3.5">
             {mode === "REGISTER" ? (
               <>
                 <div>
@@ -167,7 +167,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     <input
                       type="text"
                       value={agencyName}
-                      onChange={(e) => setAgencyName(e.target.value)}
+                      onChange={(e) => setAgencyName(e.target.value)} placeholder="e.g. VaastuDesk Pune Realty"
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
                     />
                   </div>
@@ -176,7 +176,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     <input
                       type="text"
                       value={city}
-                      onChange={(e) => setCity(e.target.value)}
+                      onChange={(e) => setCity(e.target.value)} placeholder="e.g. Pune"
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
                     />
                   </div>

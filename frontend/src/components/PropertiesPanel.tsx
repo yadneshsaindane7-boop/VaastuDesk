@@ -19,7 +19,7 @@ export function PropertiesPanel({ activeTab, brokerId }: PropertiesPanelProps) {
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<PropertyCategory>("2BHK");
-  const [locality, setLocality] = useState("Baner");
+  const [locality, setLocality] = useState("");
   const [priceLakhs, setPriceLakhs] = useState("");
   const [rentMonthly, setRentMonthly] = useState("");
   const [areaSqft, setAreaSqft] = useState("");

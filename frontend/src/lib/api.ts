@@ -35,6 +35,7 @@ async function apiFetch<T>(path: string, options?: RequestInit, retries = 2): Pr
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 25000);
       const res = await fetch(url, {
+        cache: "no-store",
         ...options,
         headers: {
           ...headers,
